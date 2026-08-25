@@ -218,7 +218,7 @@ const defaultStrategies: StrategyProfile[] = [
   },
   {
     id: 'strat-custom-md5',
-    name: 'Custom 4: TCP MD5 Signature Desync (Обход через MD5)',
+    name: 'Custom 4: TCP MD5 Signature Desync (Десинхронизация через MD5)',
     wfTcpOut: '80,443,2053,2083,2087,2096,8443',
     wfUdpOut: '443,19294-19344,50000-65535',
     wfTcpIn: '',
@@ -307,7 +307,7 @@ const defaultStrategies: StrategyProfile[] = [
   },
   {
     id: 'strat-custom-16-burst',
-    name: 'Custom 8: Aggressive 16-Burst (Шторм фейков для Ростелеком/ТТК)',
+    name: 'Custom 8: Aggressive 16-Burst (Интенсивная десинхронизация)',
     wfTcpOut: '80,443,2053,2083,2087,2096,8443',
     wfUdpOut: '443,19294-19344,50000-65535',
     wfTcpIn: '',
@@ -329,7 +329,7 @@ const defaultStrategies: StrategyProfile[] = [
   },
   {
     id: 'strat-custom-padencap',
-    name: 'Custom 9: PadEncap TLS Length Obfuscation (Обход эвристики длины)',
+    name: 'Custom 9: PadEncap TLS Length Obfuscation (Модификация длины записей)',
     wfTcpOut: '80,443,2053,2083,2087,2096,8443',
     wfUdpOut: '443,19294-19344,50000-65535',
     wfTcpIn: '',

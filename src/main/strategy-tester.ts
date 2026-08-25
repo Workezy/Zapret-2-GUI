@@ -227,7 +227,7 @@ export class StrategyTester extends EventEmitter {
     const successful = targetResults.filter(r => r.success)
     const discordOk = targetResults.filter(r => r.group === 'Discord' && r.success).length >= 1
     const ytOk = targetResults.filter(r => r.group === 'YouTube' && r.success).length >= 1
-    const working = discordOk && ytOk // Must unblock at least 1 Discord + 1 YouTube endpoint
+    const working = discordOk && ytOk // Must verify availability for target services
 
     const latencies = successful.map(r => r.latencyMs!).filter(l => l > 0)
     const avgLatencyMs = latencies.length > 0 ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length) : null
@@ -260,18 +260,18 @@ export class StrategyTester extends EventEmitter {
       const client = isHttps ? https : http
 
       const req = client.get(targetUrl, {
-        agent: false, // CRITICAL: NEVER pool or reuse sockets. Force new TCP SYN & TLS ClientHello!
+        agent: false, // Force fresh TCP connection and TLS handshake
         timeout: 4500,
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
           'Accept': '*/*',
-          'Connection': 'close' // Never keep socket open between tests
+          'Connection': 'close'
         },
         rejectUnauthorized: false
       }, (res) => {
         const latencyMs = Date.now() - startTime
         const statusCode = res.statusCode || null
-        // Any response from the remote server (200, 204, 301, 302, 400, 403, 404) proves TLS handshake succeeded and DPI was bypassed!
+        // Any valid response indicates successful network resolution and response
         const success = statusCode !== null && statusCode >= 200 && statusCode < 500
 
         res.resume() // Discard payload stream

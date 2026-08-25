@@ -21,7 +21,7 @@ export function renderDashboard(): string {
           </button>
           <div class="service-info">
             <div class="service-name">winws2 <span class="badge badge-danger" id="winws-badge">Остановлен</span></div>
-            <div class="service-desc">DPI bypass engine — манипуляция пакетами</div>
+            <div class="service-desc">Сетевой движок десинхронизации и обработки пакетов</div>
             <div class="service-meta" id="winws-meta">
               <span class="service-meta-item" id="winws-active-strat">Стратегия: <strong>—</strong></span>
               <span class="service-meta-item" id="winws-pid"></span>

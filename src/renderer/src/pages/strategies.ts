@@ -12,8 +12,8 @@ export function renderStrategies(): string {
   return `
     <div class="page active" id="page-strategies">
       <div class="page-header">
-        <h1 class="page-title"><span class="title-icon" style="color:var(--accent-blue); display:inline-flex; align-items:center;">${Icons.shield(22)}</span> Стратегии обхода</h1>
-        <p class="page-subtitle">Каталог Flowseal + 10 авторских стратегий с возможностью выборочного автоподбора</p>
+        <h1 class="page-title"><span class="title-icon" style="color:var(--accent-blue); display:inline-flex; align-items:center;">${Icons.shield(22)}</span> Сетевые профили и стратегии</h1>
+        <p class="page-subtitle">Каталог Flowseal + 10 авторских стратегий с возможностью выборочного тестирования</p>
       </div>
 
       <!-- Strategy Auto-Benchmark Card -->
@@ -258,7 +258,7 @@ async function loadStrategies(): Promise<void> {
       <div class="empty-state">
         <div class="empty-icon">${Icons.shield(40, 'var(--text-muted)')}</div>
         <div class="empty-text">Нет сохраненных стратегий</div>
-        <div class="empty-subtext">Создайте первую стратегию для обхода блокировок</div>
+        <div class="empty-subtext">Создайте первую стратегию для работы с сетевым трафиком</div>
       </div>
     `
     return
@@ -271,9 +271,9 @@ async function loadStrategies(): Promise<void> {
       if (report.internetBroken) {
         statusBadge = '<span class="badge badge-danger">Ломает сеть</span>'
       } else if (report.working) {
-        statusBadge = `<span class="badge badge-success" style="display:inline-flex; align-items:center; gap:4px;">${Icons.check(12)} Работает (${report.avgLatencyMs || '~120'} ms)</span>`
+        statusBadge = `<span class="badge badge-success" style="display:inline-flex; align-items:center; gap:4px;">${Icons.check(12)} Доступен (${report.avgLatencyMs || '~120'} ms)</span>`
       } else {
-        statusBadge = '<span class="badge badge-danger">Заблокировано</span>'
+        statusBadge = '<span class="badge badge-danger">Не отвечает</span>'
       }
     }
 
@@ -478,11 +478,11 @@ function appendBenchmarkRow(report: any): void {
 
   let statusBadge = ''
   if (report.internetBroken) {
-    statusBadge = '<span class="badge badge-danger" title="Стратегия блокирует общий интернет на ПК">Ломает интернет</span>'
+    statusBadge = '<span class="badge badge-danger" title="Стратегия нарушает сетевой стек">Нарушает сеть</span>'
   } else if (report.working) {
-    statusBadge = '<span class="badge badge-success">Работает</span>'
+    statusBadge = '<span class="badge badge-success">Доступен</span>'
   } else {
-    statusBadge = '<span class="badge badge-danger">Заблокировано</span>'
+    statusBadge = '<span class="badge badge-danger">Не отвечает</span>'
   }
 
   const row = document.createElement('tr')

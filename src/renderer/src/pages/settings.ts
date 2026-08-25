@@ -20,7 +20,7 @@ export function renderSettings(): string {
           <div class="input-group">
             <label class="input-label">DNS-сервер по умолчанию (Upstream)</label>
             <input type="text" class="input" id="setting-upstream-dns" placeholder="8.8.8.8">
-            <span class="input-hint">Используется встроенным DNS-прокси для всех незаблокированных доменов</span>
+            <span class="input-hint">Используется встроенным DNS-прокси для всех стандартных доменов</span>
           </div>
         </div>
 

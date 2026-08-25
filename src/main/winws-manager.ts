@@ -31,8 +31,24 @@ export class WinwsManager extends EventEmitter {
     this.configStore = configStore
   }
 
+  getBinDir(): string {
+    const candidates = [
+      (process as any).resourcesPath ? join((process as any).resourcesPath, 'bin', 'zapret2-win64') : '',
+      (process as any).resourcesPath ? join((process as any).resourcesPath, 'app.asar.unpacked', 'bin', 'zapret2-win64') : '',
+      join(__dirname, '../../bin/zapret2-win64'),
+      join(process.cwd(), 'bin', 'zapret2-win64')
+    ].filter(Boolean)
+
+    for (const d of candidates) {
+      if (existsSync(join(d, 'winws2.exe'))) {
+        return d
+      }
+    }
+    return join(process.cwd(), 'bin', 'zapret2-win64')
+  }
+
   getWinwsPath(): string {
-    const binDir = join(process.cwd(), 'bin', 'zapret2-win64')
+    const binDir = this.getBinDir()
     const exePath = join(binDir, 'winws2.exe')
     
     if (!existsSync(exePath)) {
@@ -52,7 +68,7 @@ export class WinwsManager extends EventEmitter {
       return ['--wf-tcp-out=80,443', '--wf-udp-out=443', '--wf-filter-lan=1']
     }
 
-    // Always protect local network traffic from interception to prevent internet drops
+    // Protect local network traffic from interception
     args.push('--wf-filter-lan=1')
     args.push('--wf-dup-check=0')
 
@@ -63,7 +79,7 @@ export class WinwsManager extends EventEmitter {
     if (strat.wfUdpIn) args.push(`--wf-udp-in=${strat.wfUdpIn}`)
 
     // Pre-load fake blobs for Discord Voice
-    const binDir = join(process.cwd(), 'bin', 'zapret2-win64')
+    const binDir = this.getBinDir()
     const discordBlob = join(binDir, 'files', 'fake', 'discord-ip-discovery-with-port.bin')
     if (existsSync(discordBlob)) {
       args.push(`--blob=fake_default_discord:@files/fake/discord-ip-discovery-with-port.bin`)
@@ -108,7 +124,7 @@ export class WinwsManager extends EventEmitter {
       args.push(...customParts)
     }
 
-    // Debug: use file logging for elevated, or minimal console output
+    // Debug output setting
     if (forElevatedShell) {
       args.push('--debug=@winws.log')
     } else {
@@ -137,11 +153,11 @@ export class WinwsManager extends EventEmitter {
       // Clean up any stale instances asynchronously
       await this.killExistingProcesses()
 
-      const binDir = join(process.cwd(), 'bin', 'zapret2-win64')
+      const binDir = this.getBinDir()
       const exePath = this.getWinwsPath()
       const args = this.buildCommandLine(strategy, false)
       
-      this.emitLog(`[SYSTEM] Запуск winws2...`)
+      this.emitLog(`[SYSTEM] Запуск службы winws2...`)
 
       try {
         const child = spawn(exePath, args, {
@@ -162,40 +178,34 @@ export class WinwsManager extends EventEmitter {
         this.process = child
         this.startTime = Date.now()
         this.isElevatedExternal = false
-        this.emitLog(`[SYSTEM] winws2 запущен (PID: ${this.process.pid})`)
+        this.emitLog(`[SYSTEM] Служба winws2 активна (PID: ${this.process.pid})`)
 
-        this.process.stdout?.on('data', (data: Buffer) => {
-          const lines = data.toString().split('\n').filter(Boolean)
+        child.stdout?.on('data', (data: Buffer) => {
+          const lines = data.toString('utf-8').split('\n').filter(Boolean)
           for (const line of lines) {
             this.emitLog(line)
           }
         })
 
-        this.process.stderr?.on('data', (data: Buffer) => {
-          const lines = data.toString().split('\n').filter(Boolean)
+        child.stderr?.on('data', (data: Buffer) => {
+          const lines = data.toString('utf-8').split('\n').filter(Boolean)
           for (const line of lines) {
-            this.emitLog(`[ERR] ${line}`)
+            this.emitLog(`[STDERR] ${line}`)
           }
         })
 
-        this.process.on('exit', (code, signal) => {
-          this.emitLog(`[SYSTEM] winws2 завершён. Код: ${code}, Сигнал: ${signal}`)
+        child.on('exit', (code, signal) => {
+          this.emitLog(`[SYSTEM] winws2 завершил работу (code: ${code}, signal: ${signal})`)
           this.process = null
           this.startTime = null
           this.emit('statusChange', this.getStatus())
         })
 
         this.emit('statusChange', this.getStatus())
-
-      } catch (err: any) {
-        if (err.code === 'EACCES' || err.message?.includes('EACCES') || err.message?.includes('740')) {
-          this.emitLog(`[SYSTEM] Запрос прав администратора (UAC)...`)
-          await this.startElevated(strategy)
-        } else {
-          this.emitLog(`[ERROR] ${err.message}`)
-          this.emit('error', err.message)
-          throw err
-        }
+      } catch (directErr: any) {
+        // Direct spawn failed (needs elevation) - launch elevated via PowerShell
+        this.emitLog(`[SYSTEM] Запрос повышенных привилегий администратора...`)
+        await this.startElevated(strategy)
       }
     } finally {
       this.isBusy = false
@@ -203,25 +213,23 @@ export class WinwsManager extends EventEmitter {
   }
 
   private async startElevated(strategy?: StrategyProfile): Promise<void> {
-    const binDir = join(process.cwd(), 'bin', 'zapret2-win64')
+    const binDir = this.getBinDir()
     const exePath = this.getWinwsPath()
-    const elevatedArgs = this.buildCommandLine(strategy, true)
+    const args = this.buildCommandLine(strategy, true)
+    
     const logFilePath = join(binDir, 'winws.log')
-
     try {
       writeFileSync(logFilePath, '', 'utf-8')
     } catch {}
 
-    const escapedArgs = elevatedArgs.map(a => `\`"${a}\`"`).join(' ')
-    const psCmd = `Start-Process -FilePath '${exePath}' -ArgumentList "${escapedArgs}" -WorkingDirectory '${binDir}' -Verb RunAs -WindowStyle Hidden`
+    const argsString = args.map(a => `\`"${a}\`"`).join(' ')
+    const psScript = `Start-Process -FilePath '${exePath}' -ArgumentList "${argsString}" -WorkingDirectory '${binDir}' -Verb RunAs -WindowStyle Hidden`
 
     return new Promise((resolve, reject) => {
-      exec(`powershell -Command "${psCmd}"`, (err) => {
+      exec(`powershell -NoProfile -ExecutionPolicy Bypass -Command "${psScript}"`, (err) => {
         if (err) {
-          this.emitLog(`[ERROR] Отказ в UAC или ошибка запуска: ${err.message}`)
-          this.emit('error', 'Для работы winws2 требуются права Администратора.')
-          this.emit('statusChange', this.getStatus())
-          reject(err)
+          this.emitLog(`[ERROR] Ошибка запуска с правами администратора: ${err.message}`)
+          reject(new Error(`Отказано в доступе администратора`))
           return
         }
 
@@ -285,7 +293,7 @@ export class WinwsManager extends EventEmitter {
     this.emit('statusChange', this.getStatus())
   }
 
-  private killExistingProcesses(): Promise<void> {
+  private async killExistingProcesses(): Promise<void> {
     return new Promise((resolve) => {
       exec('taskkill /IM winws2.exe /F', () => resolve())
     })

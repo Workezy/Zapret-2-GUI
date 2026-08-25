@@ -1,8 +1,8 @@
 {
   "name": "zapret2-gui",
-  "productName": "zapret2 GUI",
+  "productName": "Zapret-2 GUI",
   "version": "1.0.0",
-  "description": "Zapret2 GUI — Desktop application for managing winws2 with DNS spoofing",
+  "description": "Zapret-2 GUI — Desktop application for managing winws2 network profiles and local DNS",
   "main": "dist/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
@@ -10,15 +10,22 @@
     "preview": "electron-vite preview",
     "package": "electron-builder"
   },
-  "keywords": ["zapret2", "winws2", "dpi", "bypass", "dns"],
+  "keywords": [
+    "zapret2",
+    "winws2",
+    "network",
+    "packet-filter",
+    "dns"
+  ],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "type": "commonjs",
   "devDependencies": {
     "@types/node": "^26.3.0",
     "electron": "^43.4.1",
     "electron-builder": "^26.15.3",
     "electron-vite": "^5.0.0",
+    "png-to-ico": "^3.0.2",
     "typescript": "^7.0.2",
     "vite": "^7.3.6"
   },
@@ -28,7 +35,7 @@
   },
   "build": {
     "appId": "com.zapret2.gui",
-    "productName": "zapret2 GUI",
+    "productName": "Zapret-2 GUI",
     "directories": {
       "output": "release"
     },
@@ -40,12 +47,16 @@
       {
         "from": "bin/zapret2-win64",
         "to": "bin/zapret2-win64",
-        "filter": ["**/*"]
+        "filter": [
+          "**/*"
+        ]
       },
       {
         "from": "resources",
         "to": "resources",
-        "filter": ["**/*"]
+        "filter": [
+          "**/*"
+        ]
       },
       {
         "from": "src/main/app-info.json",
@@ -55,23 +66,18 @@
     "win": {
       "target": [
         {
-          "target": "nsis",
-          "arch": ["x64"]
-        },
-        {
           "target": "portable",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "icon": "resources/icon.ico",
       "requestedExecutionLevel": "requireAdministrator"
     },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "zapret2 GUI"
+    "portable": {
+      "artifactName": "Zapret-2 GUI.exe",
+      "requestExecutionLevel": "admin"
     }
   }
 }
