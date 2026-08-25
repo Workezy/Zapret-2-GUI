@@ -3,13 +3,10 @@
 # 🛡️ Zapret-2 GUI
 
 **Современный и мощный графический интерфейс для zapret2 под Windows (x64)**  
-*Обход замедлений YouTube (4K), блокировок Discord (Voice & Gateway) и DPI-фильтрации ТСПУ без использования сторонних VPN и потери скорости.*
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20(x64)-0078D6?logo=windows)](https://microsoft.com)
 [![Zapret2 Core](https://img.shields.io/badge/Zapret2%20Core-v1.0.4%20(bol--van)-00ff88)](https://github.com/bol-van/zapret2)
-[![Electron](https://img.shields.io/badge/Electron-39-47848F?logo=electron)](https://www.electronjs.org/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript)](https://www.typescriptlang.org/)
 
 </div>
 
@@ -17,7 +14,7 @@
 
 ## ⚡ Особенности и возможности
 
-- 🚀 **Ядро zapret2 нового поколения**: Полная поддержка модульного движка десинхронизации пакетов с Lua-скриптами (`zapret-lib.lua` и `zapret-antidpi.lua`).
+- 🚀 **Ядро zapret2 нового поколения**
 - 🎧 **Каталог стратегий**
 - 🔍 **Встроенный чекер и автоподбор стратегий**
 - ⚡ **Нулевая потеря скорости и пинга**
@@ -25,20 +22,6 @@
 - 🗄️ **Раздельное хранение конфигураций**: Стратегии хранятся в отдельном файле `strategies.json`, который легко редактировать, импортировать и переносить.
 
 ---
-
-## 🛠️ Архитектура и технологии
-
-```
-[ Браузер / Discord ]
-         ↓ (TLS ClientHello: SNI = youtube.com)
-[ Драйвер ядра WinDivert64.sys ]
-         ↓ (перехват по портам 80, 443, 50000-65535, исключая локальную сеть LAN)
-[ winws2.exe (userspace процесс) ]
-         ↓ (LuaJIT интерпретатор)
-[ zapret-lib.lua + zapret-antidpi.lua ]
-         ↓ (выполнение атак: fake sni, badseq, multidisorder, multisplit)
-[ ТСПУ / DPI провайдера (обманут) ] ──> [ Сервер YouTube / Discord (успешно собирает TCP поток) ]
-```
 
 ---
 
