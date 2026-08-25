@@ -2,16 +2,14 @@
 
 # 🛡️ Zapret-2 GUI
 
-<<<<<<< Updated upstream
-**Современный и мощный графический интерфейс для zapret2 под Windows (x64)**  
-=======
 **Современный и производительный графический интерфейс для управления zapret2 под Windows (x64)**  
 *Утилита для настройки сетевых профилей десинхронизации, оптимизации сетевых пакетов YouTube и Discord, а также управления локальным DNS.*
->>>>>>> Stashed changes
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20(x64)-0078D6?logo=windows)](https://microsoft.com)
 [![Zapret2 Core](https://img.shields.io/badge/Zapret2%20Core-v1.0.4%20(bol--van)-00ff88)](https://github.com/bol-van/zapret2)
+[![Electron](https://img.shields.io/badge/Electron-39-47848F?logo=electron)](https://www.electronjs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript)](https://www.typescriptlang.org/)
 
 </div>
 
@@ -19,17 +17,6 @@
 
 ## ⚡ Особенности и возможности
 
-<<<<<<< Updated upstream
-- 🚀 **Ядро zapret2 нового поколения**
-- 🎧 **Каталог стратегий**
-- 🔍 **Встроенный чекер и автоподбор стратегий**
-- ⚡ **Нулевая потеря скорости и пинга**
-- 🌐 **Встроенный локальный DNS-прокси**: Перехват и подмена DNS-ответов (UDP :53) со встроенным чекером резолвинга.
-- 🗄️ **Раздельное хранение конфигураций**: Стратегии хранятся в отдельном файле `strategies.json`, который легко редактировать, импортировать и переносить.
-
----
-
-=======
 - 🚀 **Ядро zapret2 нового поколения**: Полная поддержка модульного движка сетевой десинхронизации с исполнением Lua-скриптов (`zapret-lib.lua` и `zapret-antidpi.lua`).
 - 🎧 **Каталог готовых пресетов Flowseal**: Набор популярных профилей для YouTube и Discord, адаптированных под синтаксис zapret2.
 - 🧬 **10 авторских расширенных стратегий**:
@@ -65,7 +52,6 @@
 [ Сетевой шлюз ] ──> [ Удаленный сервер ]
 ```
 
->>>>>>> Stashed changes
 ---
 
 ## 📦 Запуск приложения
@@ -97,14 +83,9 @@ npm run package
 
 ## 🤝 Благодарности
 
-<<<<<<< Updated upstream
-* **[bol-van](https://github.com/bol-van/zapret2)** — автор `zapret` и `zapret2`.
-* **[Flowseal](https://github.com/Flowseal/zapret-discord-youtube)** — автор комбинаций параметров десинхронизации для YouTube и Discord.
-=======
 * **[bol-van](https://github.com/bol-van/zapret2)** — автор ядра `zapret2` и скриптов `zapret-antidpi.lua`.
 * **[Flowseal](https://github.com/Flowseal/zapret-discord-youtube)** — автор профилей параметров десинхронизации.
 * **[WinDivert](https://reqrypt.org/windivert.html)** — драйвер перехвата сетевых пакетов Windows.
->>>>>>> Stashed changes
 
 ---
 
