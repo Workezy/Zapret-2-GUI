@@ -1,6 +1,6 @@
 {
   "appName": "Zapret-2 GUI",
-  "appVersion": "1.0.0",
+  "appVersion": "1.0.1",
   "description": "Современный графический интерфейс для управления zapret2, тестирования сетевых профилей и локального DNS",
   "zapretCore": "zapret2 v1.0.4",
   "githubRepo": "https://github.com/Workezy/Zapret-2-GUI"

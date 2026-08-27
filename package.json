@@ -1,7 +1,7 @@
 {
   "name": "zapret2-gui",
   "productName": "Zapret-2 GUI",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Zapret-2 GUI — Desktop application for managing winws2 network profiles and local DNS",
   "main": "dist/main/index.js",
   "scripts": {
