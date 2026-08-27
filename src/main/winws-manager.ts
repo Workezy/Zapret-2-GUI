@@ -222,8 +222,11 @@ export class WinwsManager extends EventEmitter {
       writeFileSync(logFilePath, '', 'utf-8')
     } catch {}
 
-    const argsString = args.map(a => `\`"${a}\`"`).join(' ')
-    const psScript = `Start-Process -FilePath '${exePath}' -ArgumentList "${argsString}" -WorkingDirectory '${binDir}' -Verb RunAs -WindowStyle Hidden`
+    const escapePsArg = (s: string) => `\`"${s.replace(/[`"$]/g, '`$&')}\`"`
+    const argsArray = args.map(escapePsArg).join(', ')
+    const escapedExe = exePath.replace(/'/g, "''")
+    const escapedDir = binDir.replace(/'/g, "''")
+    const psScript = `Start-Process -FilePath '${escapedExe}' -ArgumentList @(${argsArray}) -WorkingDirectory '${escapedDir}' -Verb RunAs -WindowStyle Hidden`
 
     return new Promise((resolve, reject) => {
       exec(`powershell -NoProfile -ExecutionPolicy Bypass -Command "${psScript}"`, (err) => {
@@ -239,9 +242,34 @@ export class WinwsManager extends EventEmitter {
         this.emit('statusChange', this.getStatus())
 
         this.startLogWatcher(logFilePath)
+        this.startElevatedProcessMonitor()
         resolve()
       })
     })
+  }
+
+  private elevatedMonitorTimer: NodeJS.Timeout | null = null
+
+  private startElevatedProcessMonitor(): void {
+    if (this.elevatedMonitorTimer) clearInterval(this.elevatedMonitorTimer)
+    this.elevatedMonitorTimer = setInterval(() => {
+      if (!this.isElevatedExternal) {
+        if (this.elevatedMonitorTimer) clearInterval(this.elevatedMonitorTimer)
+        return
+      }
+
+      exec('tasklist /FI "IMAGENAME eq winws2.exe" /NH', (_err, stdout) => {
+        const isAlive = stdout && stdout.includes('winws2.exe')
+        if (!isAlive && this.isElevatedExternal) {
+          this.isElevatedExternal = false
+          this.startTime = null
+          this.stopLogWatcher()
+          if (this.elevatedMonitorTimer) clearInterval(this.elevatedMonitorTimer)
+          this.emitLog('[WARN] Процесс winws2 был неожиданно остановлен')
+          this.emit('statusChange', this.getStatus())
+        }
+      })
+    }, 3000)
   }
 
   private startLogWatcher(logFilePath: string): void {
@@ -275,6 +303,10 @@ export class WinwsManager extends EventEmitter {
   async stop(): Promise<void> {
     this.emitLog('[SYSTEM] Остановка winws2...')
     this.stopLogWatcher()
+    if (this.elevatedMonitorTimer) {
+      clearInterval(this.elevatedMonitorTimer)
+      this.elevatedMonitorTimer = null
+    }
 
     try {
       if (this.process?.pid) {

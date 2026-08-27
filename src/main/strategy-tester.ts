@@ -27,7 +27,7 @@ export interface StrategyTestReport {
   testedAt?: number
 }
 
-export interface FlowsealTargetDef {
+export interface TargetDef {
   key: string
   url: string
   label: string
@@ -35,8 +35,8 @@ export interface FlowsealTargetDef {
   isPingOnly?: boolean
 }
 
-// Exact targets from Flowseal zapret.ps1 targets.txt
-export const FLOWSEAL_TARGETS: FlowsealTargetDef[] = [
+// Exact targets 
+export const TARGETS: TargetDef[] = [
   // Discord
   { key: 'DiscordMain', url: 'https://discord.com', label: 'Discord Web', group: 'Discord' },
   { key: 'DiscordGateway', url: 'https://gateway.discord.gg', label: 'Discord Gateway', group: 'Discord' },
@@ -69,6 +69,7 @@ export class StrategyTester extends EventEmitter {
   private winwsManager: WinwsManager
   private configStore: ConfigStore
   private isTesting = false
+  private isCancelled = false
 
   constructor(winwsManager: WinwsManager, configStore: ConfigStore) {
     super()
@@ -82,6 +83,7 @@ export class StrategyTester extends EventEmitter {
     }
 
     this.isTesting = true
+    this.isCancelled = false
     let strategies = this.configStore.getStrategies().filter(s => s.enabled)
     if (strategyIds && strategyIds.length > 0) {
       strategies = strategies.filter(s => strategyIds.includes(s.id))
@@ -96,6 +98,10 @@ export class StrategyTester extends EventEmitter {
       this.emit('start', { total: strategies.length })
 
       for (let i = 0; i < strategies.length; i++) {
+        if (this.isCancelled) {
+          break
+        }
+
         const strategy = strategies[i]
         this.emit('progress', {
           current: i + 1,
@@ -105,11 +111,15 @@ export class StrategyTester extends EventEmitter {
 
         const report = await this.testSingleStrategy(strategy)
         reports.push(report)
-        
+
         // Save report to configStore
         this.configStore.saveBenchmarkReport(strategy.id, report)
-        
+
         this.emit('strategyTested', report)
+
+        if (this.isCancelled) {
+          break
+        }
       }
 
       // Sort reports: working first, non-broken, then by score / lowest latency
@@ -124,16 +134,17 @@ export class StrategyTester extends EventEmitter {
       this.emit('completed', reports)
     } finally {
       this.isTesting = false
+      this.isCancelled = false
 
       // Restore initial state
       if (initialStatus.running && initialActiveStrategy) {
         try {
           await this.winwsManager.start(initialActiveStrategy)
-        } catch {}
+        } catch { }
       } else {
         try {
           await this.winwsManager.stop()
-        } catch {}
+        } catch { }
       }
     }
 
@@ -144,7 +155,7 @@ export class StrategyTester extends EventEmitter {
     // 1. Stop current instance
     try {
       await this.winwsManager.stop()
-    } catch {}
+    } catch { }
 
     // Small delay before starting next
     await this.delay(350)
@@ -161,7 +172,7 @@ export class StrategyTester extends EventEmitter {
         working: false,
         internetBroken: false,
         avgLatencyMs: null,
-        results: FLOWSEAL_TARGETS.map(t => ({
+        results: TARGETS.map(t => ({
           key: t.key,
           url: t.url,
           label: t.label,
@@ -187,7 +198,7 @@ export class StrategyTester extends EventEmitter {
         working: false,
         internetBroken: true,
         avgLatencyMs: null,
-        results: FLOWSEAL_TARGETS.map(t => ({
+        results: TARGETS.map(t => ({
           key: t.key,
           url: t.url,
           label: t.label,
@@ -202,9 +213,9 @@ export class StrategyTester extends EventEmitter {
       }
     }
 
-    // 4. Test Flowseal targets sequentially with fresh sockets
+    // 4. Test targets sequentially with fresh sockets
     const targetResults: TargetTestResult[] = []
-    for (const target of FLOWSEAL_TARGETS) {
+    for (const target of TARGETS) {
       if (target.isPingOnly) {
         const pingRes = await this.pingHost(target.url)
         targetResults.push({
@@ -339,6 +350,18 @@ export class StrategyTester extends EventEmitter {
         resolve({ success: false, latencyMs: null, error: 'Ping timeout' })
       })
     })
+  }
+
+  getReports(): Record<string, any> {
+    return this.configStore.getBenchmarkReports()
+  }
+
+  async stop(): Promise<void> {
+    this.isCancelled = true
+    this.isTesting = false
+    try {
+      await this.winwsManager.stop()
+    } catch {}
   }
 
   private delay(ms: number): Promise<void> {

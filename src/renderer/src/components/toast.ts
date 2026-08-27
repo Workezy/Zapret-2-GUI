@@ -1,19 +1,24 @@
 const toastContainer = document.getElementById('toast-container')
 
-export function showToast(message: string, type: 'success' | 'error' | 'warning' | 'info' = 'info', duration = 4000): void {
+export type ToastType = 'success' | 'error' | 'warning' | 'info' | 'danger'
+
+export function showToast(message: string, type: ToastType = 'info', duration = 4000): void {
   const container = toastContainer || document.getElementById('toast-container')
   if (!container) return
+
+  const normalizedType = type === 'danger' ? 'error' : type
 
   const icons: Record<string, string> = {
     success: '✓',
     error: '✕',
     warning: '⚠',
-    info: 'ℹ'
+    info: 'ℹ',
+    danger: '✕'
   }
 
   const toast = document.createElement('div')
-  toast.className = `toast ${type}`
-  toast.innerHTML = `<span>${icons[type]}</span><span>${message}</span>`
+  toast.className = `toast ${normalizedType}`
+  toast.innerHTML = `<span>${icons[type] || 'ℹ'}</span><span>${message}</span>`
   
   container.appendChild(toast)
 

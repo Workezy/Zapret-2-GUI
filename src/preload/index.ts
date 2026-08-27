@@ -13,8 +13,8 @@ const api = {
   winws: {
     start: (strategy?: any) => ipcRenderer.invoke('winws:start', strategy),
     stop: () => ipcRenderer.invoke('winws:stop'),
-    status: () => ipcRenderer.invoke('winws:status'),
-    logs: () => ipcRenderer.invoke('winws:logs'),
+    getStatus: () => ipcRenderer.invoke('winws:getStatus'),
+    getLogs: () => ipcRenderer.invoke('winws:getLogs'),
     clearLogs: () => ipcRenderer.invoke('winws:clearLogs'),
     buildCommand: (strategy?: any) => ipcRenderer.invoke('winws:buildCommand', strategy),
     onLog: (callback: (msg: string) => void) => {
@@ -22,9 +22,6 @@ const api = {
     },
     onStatusChange: (callback: (status: any) => void) => {
       ipcRenderer.on('winws:statusChange', (_event, status) => callback(status))
-    },
-    onError: (callback: (msg: string) => void) => {
-      ipcRenderer.on('winws:error', (_event, msg) => callback(msg))
     }
   },
 
@@ -32,45 +29,50 @@ const api = {
   dns: {
     start: () => ipcRenderer.invoke('dns:start'),
     stop: () => ipcRenderer.invoke('dns:stop'),
-    status: () => ipcRenderer.invoke('dns:status'),
-    stats: () => ipcRenderer.invoke('dns:stats'),
-    logs: () => ipcRenderer.invoke('dns:logs'),
-    clearStats: () => ipcRenderer.invoke('dns:clearStats'),
-    onLog: (callback: (msg: string) => void) => {
-      ipcRenderer.on('dns:log', (_event, msg) => callback(msg))
-    },
+    getStatus: () => ipcRenderer.invoke('dns:getStatus'),
+    getRules: () => ipcRenderer.invoke('dns:getRules'),
+    addRule: (rule: any) => ipcRenderer.invoke('dns:addRule', rule),
+    removeRule: (domain: string) => ipcRenderer.invoke('dns:removeRule', domain),
+    clearRules: () => ipcRenderer.invoke('dns:clearRules'),
     onStatusChange: (callback: (status: any) => void) => {
       ipcRenderer.on('dns:statusChange', (_event, status) => callback(status))
     },
-    onStats: (callback: (stats: any) => void) => {
-      ipcRenderer.on('dns:stats', (_event, stats) => callback(stats))
+    onQuery: (callback: (query: any) => void) => {
+      ipcRenderer.on('dns:query', (_event, query) => callback(query))
     }
   },
 
-  // DNS Rules
-  dnsRules: {
-    getAll: () => ipcRenderer.invoke('dnsRules:getAll'),
-    add: (rule: any) => ipcRenderer.invoke('dnsRules:add', rule),
-    update: (id: string, updates: any) => ipcRenderer.invoke('dnsRules:update', id, updates),
-    delete: (id: string) => ipcRenderer.invoke('dnsRules:delete', id)
+  // TG Proxy (Flowseal)
+  tgProxy: {
+    start: () => ipcRenderer.invoke('tgProxy:start'),
+    stop: () => ipcRenderer.invoke('tgProxy:stop'),
+    getStatus: () => ipcRenderer.invoke('tgProxy:getStatus'),
+    getLink: () => ipcRenderer.invoke('tgProxy:getLink'),
+    getLogs: () => ipcRenderer.invoke('tgProxy:getLogs'),
+    clearLogs: () => ipcRenderer.invoke('tgProxy:clearLogs'),
+    setPort: (port: number) => ipcRenderer.invoke('tgProxy:setPort', port),
+    regenerateSecret: () => ipcRenderer.invoke('tgProxy:regenerateSecret'),
+    onStatusChange: (callback: (status: any) => void) => {
+      ipcRenderer.on('tgProxy:statusChange', (_event, status) => callback(status))
+    },
+    onLog: (callback: (msg: string) => void) => {
+      ipcRenderer.on('tgProxy:log', (_event, msg) => callback(msg))
+    }
   },
 
   // DNS Checker
   dnsChecker: {
-    checkDomain: (domain: string, expectedIp: string) => ipcRenderer.invoke('dnsChecker:checkDomain', domain, expectedIp),
+    checkDomain: (domain: string, expectedIp?: string, customDns?: string) =>
+      ipcRenderer.invoke('dnsChecker:check', domain, expectedIp, customDns),
     checkAll: () => ipcRenderer.invoke('dnsChecker:checkAll'),
-    onResult: (callback: (result: any) => void) => {
-      ipcRenderer.on('dnsChecker:result', (_event, result) => callback(result))
-    }
+    checkPresets: (customDns?: string) => ipcRenderer.invoke('dnsChecker:checkPresets', customDns)
   },
 
   // Strategy Tester (Auto-benchmark)
   strategyTester: {
     testAll: (strategyIds?: string[]) => ipcRenderer.invoke('strategyTester:testAll', strategyIds),
+    stop: () => ipcRenderer.invoke('strategyTester:stop'),
     getReports: () => ipcRenderer.invoke('strategyTester:getReports'),
-    onStart: (callback: (data: any) => void) => {
-      ipcRenderer.on('strategyTester:start', (_event, data) => callback(data))
-    },
     onProgress: (callback: (data: any) => void) => {
       ipcRenderer.on('strategyTester:progress', (_event, data) => callback(data))
     },
@@ -85,24 +87,47 @@ const api = {
   // Strategies
   strategies: {
     getAll: () => ipcRenderer.invoke('strategies:getAll'),
-    add: (strategy: any) => ipcRenderer.invoke('strategies:add', strategy),
-    update: (id: string, updates: any) => ipcRenderer.invoke('strategies:update', id, updates),
+    getById: (id: string) => ipcRenderer.invoke('strategies:getById', id),
+    save: (strategy: any) => ipcRenderer.invoke('strategies:save', strategy),
     delete: (id: string) => ipcRenderer.invoke('strategies:delete', id),
+    syncGitHub: () => ipcRenderer.invoke('strategies:syncGitHub'),
     setActive: (id: string | null) => ipcRenderer.invoke('strategies:setActive', id),
     getActive: () => ipcRenderer.invoke('strategies:getActive')
   },
 
   // Config
   config: {
-    get: (key: string) => ipcRenderer.invoke('config:get', key),
+    get: (key: string, defaultValue?: any) => ipcRenderer.invoke('config:get', key, defaultValue),
     set: (key: string, value: any) => ipcRenderer.invoke('config:set', key, value),
     getAll: () => ipcRenderer.invoke('config:getAll')
+  },
+
+  // Autostart (Task Scheduler)
+  autostart: {
+    get: () => ipcRenderer.invoke('autostart:get'),
+    set: (enabled: boolean) => ipcRenderer.invoke('autostart:set', enabled)
+  },
+
+  // Internal App Logger
+  appLogger: {
+    getLogs: () => ipcRenderer.invoke('appLogger:getLogs'),
+    clearLogs: () => ipcRenderer.invoke('appLogger:clearLogs'),
+    openLogFile: () => ipcRenderer.invoke('appLogger:openLogFile'),
+    onLog: (callback: (log: string) => void) => {
+      ipcRenderer.on('app:log', (_event, log) => callback(log))
+    }
   },
 
   // System
   system: {
     selectDirectory: () => ipcRenderer.invoke('system:selectDirectory'),
-    openExternal: (url: string) => ipcRenderer.invoke('system:openExternal', url)
+    openExternal: (url: string) => ipcRenderer.invoke('system:openExternal', url),
+    openStrategiesFolder: () => ipcRenderer.invoke('system:openStrategiesFolder')
+  },
+
+  // Updater
+  updater: {
+    check: () => ipcRenderer.invoke('updater:check')
   },
 
   // App Info

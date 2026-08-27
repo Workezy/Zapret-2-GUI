@@ -532,37 +532,56 @@ html, body {
 
 /* Power Toggle Button */
 .power-toggle {
-  width: 80px;
-  height: 80px;
+  width: 72px;
+  height: 72px;
   border-radius: 50%;
-  border: 2px solid var(--border-color);
-  background: var(--bg-secondary);
-  color: var(--text-muted);
+  border: 2px solid rgba(255, 77, 77, 0.45);
+  background: rgba(255, 77, 77, 0.08);
+  color: #ff5252;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   transition: all var(--transition-slow);
   position: relative;
+  box-shadow: 0 0 16px rgba(255, 77, 77, 0.25);
+  flex-shrink: 0;
 }
 
 .power-toggle svg {
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   transition: all var(--transition-slow);
 }
 
 .power-toggle:hover {
+  border-color: #ff3838;
+  color: #ffffff;
+  background: rgba(255, 77, 77, 0.22);
+  box-shadow: 0 0 32px rgba(255, 77, 77, 0.6);
+  transform: scale(1.04);
+}
+
+.service-block.active .power-toggle {
   border-color: var(--accent-green);
+  background: rgba(0, 255, 136, 0.15);
   color: var(--accent-green);
-  box-shadow: 0 0 30px var(--accent-green-dim);
+  box-shadow: 0 0 28px rgba(0, 255, 136, 0.45);
+}
+
+.service-block.active .power-toggle:hover {
+  border-color: #00ff88;
+  background: rgba(0, 255, 136, 0.28);
+  color: #ffffff;
+  box-shadow: 0 0 40px rgba(0, 255, 136, 0.75);
+  transform: scale(1.04);
 }
 
 .power-toggle.active {
   border-color: var(--accent-green);
+  background: rgba(0, 255, 136, 0.15);
   color: var(--accent-green);
-  background: var(--accent-green-dim);
-  box-shadow: 0 0 40px var(--accent-green-glow), inset 0 0 20px var(--accent-green-dim);
+  box-shadow: 0 0 28px rgba(0, 255, 136, 0.45);
 }
 
 .power-toggle.active svg {
@@ -945,7 +964,9 @@ td .mono {
 .justify-between { justify-content: space-between; }
 .justify-center { justify-content: center; }
 .gap-4 { gap: 4px; }
+.gap-6 { gap: 6px; }
 .gap-8 { gap: 8px; }
+.gap-10 { gap: 10px; }
 .gap-12 { gap: 12px; }
 .gap-16 { gap: 16px; }
 .gap-20 { gap: 20px; }
@@ -1008,8 +1029,8 @@ td .mono {
 .service-block {
   display: flex;
   align-items: center;
-  gap: 20px;
-  padding: 20px;
+  gap: 16px;
+  padding: 18px;
   background: var(--bg-card);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-lg);

@@ -1,11 +1,12 @@
 import './styles/global.css'
 import { initRouter } from './app'
 import { showToast } from './components/toast'
+import type { API } from '../../preload'
 
 // Declare the API exposed by preload
 declare global {
   interface Window {
-    api: any
+    api: API
   }
 }
 
@@ -14,6 +15,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initRouter()
   initWindowControls()
   initStatusIndicators()
+  initAutoUpdaterOnStartup()
 })
 
 function initWindowControls(): void {
@@ -47,19 +49,30 @@ function initStatusIndicators(): void {
     }
   })
 
-  // Listen for errors
-  window.api.winws.onError((msg: string) => {
-    showToast(msg, 'error')
-  })
-
   // Initial status check
-  window.api.winws.status().then((status: any) => {
+  window.api.winws.getStatus().then((status: any) => {
     const dot = document.querySelector('#winws-indicator .status-dot')
-    if (dot) dot.className = `status-dot ${status.running ? 'online' : 'offline'}`
-  })
+    if (dot) dot.className = `status-dot ${status?.running ? 'online' : 'offline'}`
+  }).catch(() => {})
 
-  window.api.dns.status().then((status: any) => {
+  window.api.dns.getStatus().then((status: any) => {
     const dot = document.querySelector('#dns-indicator .status-dot')
-    if (dot) dot.className = `status-dot ${status.running ? 'online' : 'offline'}`
-  })
+    if (dot) dot.className = `status-dot ${status?.running ? 'online' : 'offline'}`
+  }).catch(() => {})
+}
+
+function initAutoUpdaterOnStartup(): void {
+  // Background check 2.5 seconds after app startup
+  setTimeout(async () => {
+    try {
+      const res = await window.api.updater.check()
+      if (res && res.updateAvailable) {
+        showToast(
+          `Доступна новая версия Zapret-2 GUI v${res.latestVersion}! (Перейдите в Настройки для загрузки)`,
+          'success',
+          12000
+        )
+      }
+    } catch {}
+  }, 2500)
 }

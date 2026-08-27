@@ -27,12 +27,12 @@ export class DnsChecker extends EventEmitter {
   }
 
   /**
-   * Check a single domain — resolve via our DNS proxy and compare with expected IP
+   * Check a single domain — resolve via DNS and compare with expected IP
    */
-  async checkDomain(domain: string, expectedIp: string): Promise<DnsCheckResult> {
+  async checkDomain(domain: string, expectedIp?: string, customDns?: string): Promise<DnsCheckResult> {
     const result: DnsCheckResult = {
       domain,
-      expectedIp,
+      expectedIp: expectedIp || '',
       resolvedIp: null,
       originalIp: null,
       dnsMatch: false,
@@ -44,20 +44,24 @@ export class DnsChecker extends EventEmitter {
     }
 
     try {
-      // 1. Resolve via our local DNS proxy (127.0.0.1:53)
-      result.resolvedIp = await this.resolveViaDns(domain, '127.0.0.1')
+      // 1. Resolve via local DNS proxy or custom DNS
+      const dnsToQuery = customDns || '127.0.0.1'
+      result.resolvedIp = await this.resolveViaDns(domain, dnsToQuery)
       
       // 2. Resolve via upstream to get original IP
       const upstream = this.configStore.get('upstreamDns', '8.8.8.8')
       result.originalIp = await this.resolveViaDns(domain, upstream)
 
       // 3. Check if our DNS returns the expected IP
-      result.dnsMatch = result.resolvedIp === expectedIp
-
-      if (!result.dnsMatch) {
-        result.status = 'dns_fail'
-        result.error = `DNS вернул ${result.resolvedIp} вместо ${expectedIp}`
-        return result
+      if (expectedIp) {
+        result.dnsMatch = result.resolvedIp === expectedIp
+        if (!result.dnsMatch) {
+          result.status = 'dns_fail'
+          result.error = `DNS вернул ${result.resolvedIp || 'таймаут'} вместо ${expectedIp}`
+          return result
+        }
+      } else {
+        result.dnsMatch = result.resolvedIp !== null
       }
 
       // 4. Try HTTP connectivity check

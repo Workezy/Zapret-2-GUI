@@ -6,21 +6,27 @@ import { DnsProxy } from './dns-proxy'
 import { DnsChecker } from './dns-checker'
 import { StrategyTester } from './strategy-tester'
 import { ConfigStore } from './config-store'
+import { TgProxyManager } from './tg-proxy-manager'
+import { AutostartManager } from './autostart-manager'
+import { UpdateManager } from './update-manager'
+import { appLogger } from './app-logger'
 
 interface Services {
   winwsManager: WinwsManager
   dnsProxy: DnsProxy
   dnsChecker: DnsChecker
   strategyTester: StrategyTester
+  tgProxy: TgProxyManager
   configStore: ConfigStore
 }
 
 export function registerIpcHandlers(
   ipcMain: IpcMain,
   mainWindow: BrowserWindow,
-  { winwsManager, dnsProxy, dnsChecker, strategyTester, configStore }: Services
+  { winwsManager, dnsProxy, dnsChecker, strategyTester, tgProxy, configStore }: Services
 ): void {
-  
+  const updateManager = new UpdateManager()
+
   const safeSend = (channel: string, ...args: any[]) => {
     try {
       if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents && !mainWindow.webContents.isDestroyed()) {
@@ -46,8 +52,10 @@ export function registerIpcHandlers(
   ipcMain.handle('winws:start', async (_event, strategy?) => {
     try {
       await winwsManager.start(strategy)
+      appLogger.system(`winws2 запущен (Стратегия: ${strategy?.name || 'по умолчанию'})`)
       return { success: true }
     } catch (error: any) {
+      appLogger.error('Ошибка запуска winws2', error)
       return { success: false, error: error.message }
     }
   })
@@ -55,41 +63,37 @@ export function registerIpcHandlers(
   ipcMain.handle('winws:stop', async () => {
     try {
       await winwsManager.stop()
+      appLogger.system('winws2 остановлен')
       return { success: true }
     } catch (error: any) {
+      appLogger.error('Ошибка остановки winws2', error)
       return { success: false, error: error.message }
     }
   })
 
-  ipcMain.handle('winws:status', () => winwsManager.getStatus())
-  ipcMain.handle('winws:logs', () => winwsManager.getLogs())
+  ipcMain.handle('winws:getStatus', () => winwsManager.getStatus())
+  ipcMain.handle('winws:getLogs', () => winwsManager.getLogs())
   ipcMain.handle('winws:clearLogs', () => winwsManager.clearLogs())
-  ipcMain.handle('winws:buildCommand', (_event, strategy?) => {
-    try {
-      const args = winwsManager.buildCommandLine(strategy)
-      return { success: true, command: `winws2.exe ${args.join(' ')}` }
-    } catch (error: any) {
-      return { success: false, error: error.message }
-    }
+  ipcMain.handle('winws:buildCommand', (_event, strategy) => {
+    return winwsManager.buildCommandLine(strategy).join(' ')
   })
 
-  // Forward winws events to renderer safely
-  winwsManager.on('log', (msg: string) => {
-    safeSend('winws:log', msg)
-  })
-  winwsManager.on('statusChange', (status: any) => {
+  winwsManager.on('statusChange', (status) => {
     safeSend('winws:statusChange', status)
   })
-  winwsManager.on('error', (msg: string) => {
-    safeSend('winws:error', msg)
+
+  winwsManager.on('log', (log) => {
+    safeSend('winws:log', log)
   })
 
   // ============ DNS Proxy ============
   ipcMain.handle('dns:start', async () => {
     try {
       await dnsProxy.start()
+      appLogger.system('DNS Proxy запущен')
       return { success: true }
     } catch (error: any) {
+      appLogger.error('Ошибка запуска DNS Proxy', error)
       return { success: false, error: error.message }
     }
   })
@@ -97,95 +101,140 @@ export function registerIpcHandlers(
   ipcMain.handle('dns:stop', async () => {
     try {
       await dnsProxy.stop()
+      appLogger.system('DNS Proxy остановлен')
       return { success: true }
     } catch (error: any) {
+      appLogger.error('Ошибка остановки DNS Proxy', error)
       return { success: false, error: error.message }
     }
   })
 
-  ipcMain.handle('dns:status', () => dnsProxy.getStatus())
-  ipcMain.handle('dns:stats', () => dnsProxy.getStats())
-  ipcMain.handle('dns:logs', () => dnsProxy.getLogs())
-  ipcMain.handle('dns:clearStats', () => dnsProxy.clearStats())
-
-  // Forward DNS events safely
-  dnsProxy.on('log', (msg: string) => {
-    safeSend('dns:log', msg)
+  ipcMain.handle('dns:getStatus', () => dnsProxy.getStatus())
+  ipcMain.handle('dns:getRules', () => dnsProxy.getRules())
+  ipcMain.handle('dns:addRule', (_event, rule) => {
+    dnsProxy.addRule(rule)
+    return { success: true }
   })
-  dnsProxy.on('statusChange', (status: any) => {
+  ipcMain.handle('dns:removeRule', (_event, domain) => {
+    dnsProxy.removeRule(domain)
+    return { success: true }
+  })
+  ipcMain.handle('dns:clearRules', () => {
+    dnsProxy.clearRules()
+    return { success: true }
+  })
+
+  dnsProxy.on('statusChange', (status) => {
     safeSend('dns:statusChange', status)
   })
-  dnsProxy.on('stats', (stats: any) => {
-    safeSend('dns:stats', stats)
+
+  dnsProxy.on('query', (query) => {
+    safeSend('dns:query', query)
   })
 
-  // ============ DNS Rules ============
-  ipcMain.handle('dnsRules:getAll', () => configStore.getDnsRules())
-  ipcMain.handle('dnsRules:add', (_event, rule) => {
-    configStore.addDnsRule(rule)
-    return configStore.getDnsRules()
+  // ============ TG Proxy (Flowseal) ============
+  ipcMain.handle('tgProxy:start', async () => {
+    try {
+      await tgProxy.start()
+      appLogger.system('TG Proxy запущен')
+      return { success: true }
+    } catch (error: any) {
+      appLogger.error('Ошибка запуска TG Proxy', error)
+      return { success: false, error: error.message }
+    }
   })
-  ipcMain.handle('dnsRules:update', (_event, id, updates) => {
-    configStore.updateDnsRule(id, updates)
-    return configStore.getDnsRules()
+
+  ipcMain.handle('tgProxy:stop', async () => {
+    try {
+      await tgProxy.stop()
+      appLogger.system('TG Proxy остановлен')
+      return { success: true }
+    } catch (error: any) {
+      appLogger.error('Ошибка остановки TG Proxy', error)
+      return { success: false, error: error.message }
+    }
   })
-  ipcMain.handle('dnsRules:delete', (_event, id) => {
-    configStore.deleteDnsRule(id)
-    return configStore.getDnsRules()
+
+  ipcMain.handle('tgProxy:getStatus', () => tgProxy.getStatus())
+  ipcMain.handle('tgProxy:getLink', () => tgProxy.getProxyLink())
+  ipcMain.handle('tgProxy:getLogs', () => tgProxy.getLogs())
+  ipcMain.handle('tgProxy:clearLogs', () => tgProxy.clearLogs())
+  ipcMain.handle('tgProxy:setPort', (_event, port) => {
+    tgProxy.setPort(port)
+    return { success: true }
+  })
+  ipcMain.handle('tgProxy:regenerateSecret', () => tgProxy.regenerateSecret())
+
+  tgProxy.on('statusChange', (status) => {
+    safeSend('tgProxy:statusChange', status)
+  })
+
+  tgProxy.on('log', (log) => {
+    safeSend('tgProxy:log', log)
   })
 
   // ============ DNS Checker ============
-  ipcMain.handle('dnsChecker:checkDomain', async (_event, domain, expectedIp) => {
-    return await dnsChecker.checkDomain(domain, expectedIp)
+  ipcMain.handle('dnsChecker:check', async (_event, domain, expectedIp, customDns) => {
+    return await dnsChecker.checkDomain(domain, expectedIp, customDns)
   })
 
   ipcMain.handle('dnsChecker:checkAll', async () => {
     return await dnsChecker.checkAll()
   })
 
-  dnsChecker.on('checkResult', (result: any) => {
-    safeSend('dnsChecker:result', result)
+  ipcMain.handle('dnsChecker:checkPresets', async (_event, customDns) => {
+    return await dnsChecker.checkPresetDomains(customDns)
   })
 
-  // ============ Strategy Tester (Auto-benchmark) ============
+  // ============ Strategy Tester ============
   ipcMain.handle('strategyTester:testAll', async (_event, strategyIds?: string[]) => {
+    appLogger.system('Запуск тестирования стратегий')
     return await strategyTester.testAllStrategies(strategyIds)
   })
-  ipcMain.handle('strategyTester:getReports', () => {
-    return configStore.getBenchmarkReports()
+
+  ipcMain.handle('strategyTester:stop', async () => {
+    appLogger.system('Остановка тестирования стратегий по требованию пользователя')
+    await strategyTester.stop()
+    return { success: true }
   })
 
-  strategyTester.on('start', (data: any) => {
-    safeSend('strategyTester:start', data)
+  ipcMain.handle('strategyTester:getReports', () => {
+    return strategyTester.getReports()
   })
-  strategyTester.on('progress', (data: any) => {
+
+  strategyTester.on('progress', (data) => {
     safeSend('strategyTester:progress', data)
   })
-  strategyTester.on('strategyTested', (report: any) => {
+
+  strategyTester.on('strategyTested', (report) => {
     safeSend('strategyTester:strategyTested', report)
   })
-  strategyTester.on('completed', (reports: any) => {
+
+  strategyTester.on('completed', (reports) => {
     safeSend('strategyTester:completed', reports)
   })
 
   // ============ Strategies ============
   ipcMain.handle('strategies:getAll', () => configStore.getStrategies())
-  ipcMain.handle('strategies:add', (_event, strategy) => {
-    configStore.addStrategy(strategy)
-    return configStore.getStrategies()
-  })
-  ipcMain.handle('strategies:update', (_event, id, updates) => {
-    configStore.updateStrategy(id, updates)
-    return configStore.getStrategies()
+  ipcMain.handle('strategies:getById', (_event, id) => configStore.getStrategyById(id))
+  ipcMain.handle('strategies:save', (_event, strategy) => {
+    configStore.saveStrategy(strategy)
+    return { success: true }
   })
   ipcMain.handle('strategies:delete', (_event, id) => {
     configStore.deleteStrategy(id)
-    return configStore.getStrategies()
+    return { success: true }
+  })
+  ipcMain.handle('strategies:syncGitHub', async () => {
+    return await configStore.syncStrategiesFromGitHub()
   })
   ipcMain.handle('strategies:setActive', async (_event, id) => {
     configStore.set('activeStrategyId', id)
-    if (winwsManager.getStatus().running && id) {
-      const strategy = configStore.getStrategies().find(s => s.id === id)
+    
+    // Hot-reload strategy if winws is running
+    const winwsStatus = winwsManager.getStatus()
+    if (winwsStatus.running) {
+      const strategy = configStore.getStrategyById(id)
       if (strategy) {
         winwsManager.emit('log', `[SYSTEM] Смена стратегии на "${strategy.name}". Перезапуск службы...`)
         try {
@@ -205,6 +254,35 @@ export function registerIpcHandlers(
   ipcMain.handle('config:set', (_event, key, value) => configStore.set(key as any, value))
   ipcMain.handle('config:getAll', () => configStore.getAll())
 
+  // ============ Autostart (Windows Task Scheduler) ============
+  ipcMain.handle('autostart:get', async () => {
+    return await AutostartManager.isEnabled()
+  })
+
+  ipcMain.handle('autostart:set', async (_event, enabled: boolean) => {
+    return await AutostartManager.setEnabled(enabled)
+  })
+
+  // ============ Auto Updater (GitHub Releases) ============
+  ipcMain.handle('updater:check', async () => {
+    return await updateManager.checkForUpdates()
+  })
+
+  // ============ Internal App Logger ============
+  ipcMain.handle('appLogger:getLogs', () => appLogger.getLogs())
+  ipcMain.handle('appLogger:clearLogs', () => {
+    appLogger.clearLogs()
+    return { success: true }
+  })
+  ipcMain.handle('appLogger:openLogFile', () => {
+    appLogger.openLogFile()
+    return { success: true }
+  })
+
+  appLogger.on('log', (line) => {
+    safeSend('app:log', line)
+  })
+
   // ============ System ============
   ipcMain.handle('system:selectDirectory', async () => {
     const result = await dialog.showOpenDialog(mainWindow, {
@@ -214,17 +292,54 @@ export function registerIpcHandlers(
   })
 
   ipcMain.handle('system:openExternal', (_event, url) => {
-    shell.openExternal(url)
+    try {
+      if (typeof url === 'string') {
+        const parsed = new URL(url)
+        if (['http:', 'https:', 'tg:'].includes(parsed.protocol)) {
+          shell.openExternal(url)
+          return
+        }
+      }
+      appLogger.warn(`Отклонен вызов openExternal с недопустимым URL/схемой: ${url}`)
+    } catch (e: any) {
+      appLogger.warn(`Некорректный URL в openExternal: ${e.message}`)
+    }
+  })
+
+  ipcMain.handle('system:openStrategiesFolder', () => {
+    try {
+      const candidates = [
+        join(process.cwd(), 'resources', 'strategies'),
+        join(process.cwd(), 'resources', 'strategies.json'),
+        (process as any).resourcesPath ? join((process as any).resourcesPath, 'resources', 'strategies') : '',
+        (process as any).resourcesPath ? join((process as any).resourcesPath, 'resources', 'strategies.json') : ''
+      ].filter(Boolean)
+
+      for (const p of candidates) {
+        if (existsSync(p)) {
+          shell.showItemInFolder(p)
+          return true
+        }
+      }
+      shell.openPath(join(process.cwd(), 'resources'))
+      return true
+    } catch (e) {
+      console.error('Error opening strategies folder:', e)
+      return false
+    }
   })
 
   // ============ App Info ============
   ipcMain.handle('appInfo:get', () => {
     try {
       const candidates = [
-        join(__dirname, 'app-info.json'),
-        join(__dirname, '../app-info.json'),
-        join(process.cwd(), 'src', 'main', 'app-info.json')
-      ]
+        (process as any).resourcesPath ? join((process as any).resourcesPath, 'resources', 'app-info.json') : '',
+        (process as any).resourcesPath ? join((process as any).resourcesPath, 'app-info.json') : '',
+        join(process.cwd(), 'resources', 'app-info.json'),
+        join(__dirname, '../../resources/app-info.json'),
+        join(__dirname, '../resources/app-info.json'),
+        join(__dirname, 'app-info.json')
+      ].filter(Boolean)
       for (const p of candidates) {
         if (existsSync(p)) {
           return JSON.parse(readFileSync(p, 'utf-8'))
@@ -234,10 +349,9 @@ export function registerIpcHandlers(
       console.error('Error reading app-info.json:', e)
     }
     return {
-      appName: 'zapret2 GUI',
+      appName: 'Zapret-2 GUI',
       appVersion: '1.0.0',
-      zapretCore: 'zapret2 v1.0.4',
-      winDivert: 'v2.2.2-A'
+      zapretCore: 'zapret2 v1.0.4'
     }
   })
 }

@@ -1,6 +1,8 @@
 import { app } from 'electron'
 import { join } from 'path'
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'fs'
+import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync } from 'fs'
+import * as https from 'https'
+import { appLogger } from './app-logger'
 
 export interface DnsRule {
   id: string
@@ -27,356 +29,28 @@ export interface StrategyProfile {
   payload: string
   customArgs: string
   enabled: boolean
+  isUserCustom?: boolean
 }
 
 export interface AppConfig {
   zapretPath: string
   autoStartWinws: boolean
   autoStartDns: boolean
+  autoStartTgProxy: boolean
   minimizeToTray: boolean
   upstreamDns: string
+  tgProxyPort: number
+  tgProxySecret: string
   dnsRules: DnsRule[]
   activeStrategyId: string | null
   windowBounds: { width: number; height: number; x?: number; y?: number }
 }
 
-const defaultStrategies: StrategyProfile[] = [
-  // =================== FLOWSEAL PRESETS ===================
-  {
-    id: 'strat-flowseal-main',
-    name: 'Flowseal Original — FAKE TLS + Multidisorder (По умолчанию)',
-    wfTcpOut: '80,443,2053,2083,2087,2096,8443',
-    wfUdpOut: '443,19294-19344,50000-65535',
-    wfTcpIn: '',
-    wfUdpIn: '',
-    filterTcp: '80,443,2053,2083,2087,2096,8443',
-    filterUdp: '',
-    filterL7: 'http,tls',
-    hostlistDomains: '',
-    hostlistExcludeDomains: '',
-    payload: 'tls_client_hello',
-    outRange: '-s34228',
-    inRange: 'x',
-    luaDesync: [
-      'fake:blob=fake_default_tls:tcp_seq=-10000:repeats=11:tls_mod=rnd,dupsid,sni=www.google.com',
-      'multidisorder:pos=1,midsld'
-    ],
-    customArgs: '--new --filter-udp=443 --filter-l7=quic --payload=quic_initial --lua-desync=fake:blob=fake_default_quic:repeats=11 --new --filter-udp=19294-19344,50000-65535 --filter-l7=discord,stun --payload=all --lua-desync=fake:blob=fake_default_discord:repeats=6',
-    enabled: true
-  },
-  {
-    id: 'strat-flowseal-drop-quic',
-    name: 'Flowseal — DROP QUIC (Мгновенный старт YouTube 4K)',
-    wfTcpOut: '80,443,2053,2083,2087,2096,8443',
-    wfUdpOut: '19294-19344,50000-65535',
-    wfTcpIn: '',
-    wfUdpIn: '',
-    filterTcp: '80,443,2053,2083,2087,2096,8443',
-    filterUdp: '',
-    filterL7: 'http,tls',
-    hostlistDomains: '',
-    hostlistExcludeDomains: '',
-    payload: 'tls_client_hello',
-    outRange: '-s34228',
-    inRange: 'x',
-    luaDesync: [
-      'fake:blob=fake_default_tls:tcp_seq=-10000:repeats=11:tls_mod=rnd,dupsid,sni=www.google.com',
-      'multidisorder:pos=1,midsld'
-    ],
-    customArgs: '--new --filter-udp=19294-19344,50000-65535 --filter-l7=discord,stun --payload=all --lua-desync=fake:blob=fake_default_discord:repeats=6',
-    enabled: true
-  },
-  {
-    id: 'strat-flowseal-alt1',
-    name: 'Flowseal — ALT 1 (Multisplit + Midsld)',
-    wfTcpOut: '80,443,2053,2083,2087,2096,8443',
-    wfUdpOut: '443,19294-19344,50000-65535',
-    wfTcpIn: '',
-    wfUdpIn: '',
-    filterTcp: '80,443,2053,2083,2087,2096,8443',
-    filterUdp: '',
-    filterL7: 'http,tls',
-    hostlistDomains: '',
-    hostlistExcludeDomains: '',
-    payload: 'tls_client_hello',
-    outRange: '-s34228',
-    inRange: 'x',
-    luaDesync: [
-      'multisplit:pos=1,midsld:strategy=1'
-    ],
-    customArgs: '--new --filter-udp=443 --filter-l7=quic --payload=quic_initial --lua-desync=fake:blob=fake_default_quic:repeats=6 --new --filter-udp=19294-19344,50000-65535 --filter-l7=discord,stun --payload=all --lua-desync=fake:blob=fake_default_discord:repeats=6',
-    enabled: true
-  },
-  {
-    id: 'strat-flowseal-alt2',
-    name: 'Flowseal — ALT 2 (Multidisorder Pos=2)',
-    wfTcpOut: '80,443,2053,2083,2087,2096,8443',
-    wfUdpOut: '443,19294-19344,50000-65535',
-    wfTcpIn: '',
-    wfUdpIn: '',
-    filterTcp: '80,443,2053,2083,2087,2096,8443',
-    filterUdp: '',
-    filterL7: 'http,tls',
-    hostlistDomains: '',
-    hostlistExcludeDomains: '',
-    payload: 'tls_client_hello',
-    outRange: '-s34228',
-    inRange: 'x',
-    luaDesync: [
-      'multidisorder:pos=2,midsld:strategy=1'
-    ],
-    customArgs: '--new --filter-udp=443 --filter-l7=quic --payload=quic_initial --lua-desync=fake:blob=fake_default_quic:repeats=6 --new --filter-udp=19294-19344,50000-65535 --filter-l7=discord,stun --payload=all --lua-desync=fake:blob=fake_default_discord:repeats=6',
-    enabled: true
-  },
-  {
-    id: 'strat-flowseal-simple-fake',
-    name: 'Flowseal — Fake TLS + BadSeq (Без multidisorder)',
-    wfTcpOut: '80,443,2053,2083,2087,2096,8443',
-    wfUdpOut: '443,19294-19344,50000-65535',
-    wfTcpIn: '',
-    wfUdpIn: '',
-    filterTcp: '80,443,2053,2083,2087,2096,8443',
-    filterUdp: '',
-    filterL7: 'http,tls',
-    hostlistDomains: '',
-    hostlistExcludeDomains: '',
-    payload: 'tls_client_hello',
-    outRange: '-s34228',
-    inRange: 'x',
-    luaDesync: [
-      'fake:blob=fake_default_tls:tcp_seq=-10000:repeats=11:tls_mod=rnd,dupsid,sni=www.google.com'
-    ],
-    customArgs: '--new --filter-udp=443 --filter-l7=quic --payload=quic_initial --lua-desync=fake:blob=fake_default_quic:repeats=6 --new --filter-udp=19294-19344,50000-65535 --filter-l7=discord,stun --payload=all --lua-desync=fake:blob=fake_default_discord:repeats=6',
-    enabled: true
-  },
-
-  // =================== 10 ADVANCED CUSTOM PRESETS ===================
-  {
-    id: 'strat-custom-seqovl',
-    name: 'Custom 1: Anti-Reassembly (Seq Overlap + Midsld)',
-    wfTcpOut: '80,443,2053,2083,2087,2096,8443',
-    wfUdpOut: '443,19294-19344,50000-65535',
-    wfTcpIn: '',
-    wfUdpIn: '',
-    filterTcp: '80,443,2053,2083,2087,2096,8443',
-    filterUdp: '',
-    filterL7: 'http,tls',
-    hostlistDomains: '',
-    hostlistExcludeDomains: '',
-    payload: 'tls_client_hello',
-    outRange: '-s34228',
-    inRange: 'x',
-    luaDesync: [
-      'multisplit:pos=1,sniext,midsld:seqovl=2',
-      'multidisorder:pos=2'
-    ],
-    customArgs: '--new --filter-udp=443 --filter-l7=quic --payload=quic_initial --lua-desync=fake:blob=fake_default_quic:repeats=11 --new --filter-udp=19294-19344,50000-65535 --filter-l7=discord,stun --payload=all --lua-desync=fake:blob=fake_default_discord:repeats=6',
-    enabled: true
-  },
-  {
-    id: 'strat-custom-gosuslugi',
-    name: 'Custom 2: White-SNI Masquerade (Подмена на gosuslugi.ru)',
-    wfTcpOut: '80,443,2053,2083,2087,2096,8443',
-    wfUdpOut: '443,19294-19344,50000-65535',
-    wfTcpIn: '',
-    wfUdpIn: '',
-    filterTcp: '80,443,2053,2083,2087,2096,8443',
-    filterUdp: '',
-    filterL7: 'http,tls',
-    hostlistDomains: '',
-    hostlistExcludeDomains: '',
-    payload: 'tls_client_hello',
-    outRange: '-s34228',
-    inRange: 'x',
-    luaDesync: [
-      'fake:blob=fake_default_tls:tcp_seq=-10000:repeats=8:tls_mod=rnd,dupsid,sni=gosuslugi.ru',
-      'multidisorder:pos=1,midsld'
-    ],
-    customArgs: '--new --filter-udp=443 --filter-l7=quic --payload=quic_initial --lua-desync=fake:blob=fake_default_quic:repeats=11 --new --filter-udp=19294-19344,50000-65535 --filter-l7=discord,stun --payload=all --lua-desync=fake:blob=fake_default_discord:repeats=6',
-    enabled: true
-  },
-  {
-    id: 'strat-custom-triple-split',
-    name: 'Custom 3: Triple-Pos Disorder (1 + sniext + midsld)',
-    wfTcpOut: '80,443,2053,2083,2087,2096,8443',
-    wfUdpOut: '443,19294-19344,50000-65535',
-    wfTcpIn: '',
-    wfUdpIn: '',
-    filterTcp: '80,443,2053,2083,2087,2096,8443',
-    filterUdp: '',
-    filterL7: 'http,tls',
-    hostlistDomains: '',
-    hostlistExcludeDomains: '',
-    payload: 'tls_client_hello',
-    outRange: '-s34228',
-    inRange: 'x',
-    luaDesync: [
-      'multidisorder:pos=1,sniext,midsld:strategy=2'
-    ],
-    customArgs: '--new --filter-udp=443 --filter-l7=quic --payload=quic_initial --lua-desync=fake:blob=fake_default_quic:repeats=11 --new --filter-udp=19294-19344,50000-65535 --filter-l7=discord,stun --payload=all --lua-desync=fake:blob=fake_default_discord:repeats=6',
-    enabled: true
-  },
-  {
-    id: 'strat-custom-md5',
-    name: 'Custom 4: TCP MD5 Signature Desync (Десинхронизация через MD5)',
-    wfTcpOut: '80,443,2053,2083,2087,2096,8443',
-    wfUdpOut: '443,19294-19344,50000-65535',
-    wfTcpIn: '',
-    wfUdpIn: '',
-    filterTcp: '80,443,2053,2083,2087,2096,8443',
-    filterUdp: '',
-    filterL7: 'http,tls',
-    hostlistDomains: '',
-    hostlistExcludeDomains: '',
-    payload: 'tls_client_hello',
-    outRange: '-s34228',
-    inRange: 'x',
-    luaDesync: [
-      'fake:blob=fake_default_tls:tcp_md5:tcp_seq=-10000:repeats=6:tls_mod=rnd,rndsni',
-      'multisplit:pos=1,midsld'
-    ],
-    customArgs: '--new --filter-udp=443 --filter-l7=quic --payload=quic_initial --lua-desync=fake:blob=fake_default_quic:repeats=11 --new --filter-udp=19294-19344,50000-65535 --filter-l7=discord,stun --payload=all --lua-desync=fake:blob=fake_default_discord:repeats=6',
-    enabled: true
-  },
-  {
-    id: 'strat-custom-turbo-yt',
-    name: 'Custom 5: Turbo YouTube Streamer (Fast-Cutoff n4 + No QUIC)',
-    wfTcpOut: '80,443,2053,2083,2087,2096,8443',
-    wfUdpOut: '19294-19344,50000-65535',
-    wfTcpIn: '',
-    wfUdpIn: '',
-    filterTcp: '80,443,2053,2083,2087,2096,8443',
-    filterUdp: '',
-    filterL7: 'http,tls',
-    hostlistDomains: '',
-    hostlistExcludeDomains: '',
-    payload: 'tls_client_hello',
-    outRange: '-n4',
-    inRange: 'x',
-    luaDesync: [
-      'fake:blob=fake_default_tls:tcp_seq=-10000:repeats=11:tls_mod=rnd,dupsid,sni=www.google.com',
-      'multidisorder:pos=1,midsld'
-    ],
-    customArgs: '--new --filter-udp=19294-19344,50000-65535 --filter-l7=discord,stun --payload=all --lua-desync=fake:blob=fake_default_discord:repeats=6',
-    enabled: true
-  },
-  {
-    id: 'strat-custom-discord-priority',
-    name: 'Custom 6: Discord Ultra-Voice (12x STUN Repeats + RTC Boost)',
-    wfTcpOut: '80,443,2053,2083,2087,2096,8443',
-    wfUdpOut: '443,19294-19344,50000-65535',
-    wfTcpIn: '',
-    wfUdpIn: '',
-    filterTcp: '80,443,2053,2083,2087,2096,8443',
-    filterUdp: '',
-    filterL7: 'tls',
-    hostlistDomains: '',
-    hostlistExcludeDomains: '',
-    payload: 'tls_client_hello',
-    outRange: '-s34228',
-    inRange: 'x',
-    luaDesync: [
-      'fake:blob=fake_default_tls:tcp_seq=-10000:repeats=11:tls_mod=rnd,dupsid,sni=www.google.com',
-      'multidisorder:pos=1,midsld'
-    ],
-    customArgs: '--new --filter-udp=19294-19344,50000-65535 --filter-l7=discord,stun --payload=all --lua-desync=fake:blob=fake_default_discord:repeats=12',
-    enabled: true
-  },
-  {
-    id: 'strat-custom-web-hostcase',
-    name: 'Custom 7: Universal HTTP/HTTPS (HostCase + TLS Split)',
-    wfTcpOut: '80,443,2053,2083,2087,2096,8443',
-    wfUdpOut: '443,19294-19344,50000-65535',
-    wfTcpIn: '',
-    wfUdpIn: '',
-    filterTcp: '80,443,2053,2083,2087,2096,8443',
-    filterUdp: '',
-    filterL7: 'http,tls',
-    hostlistDomains: '',
-    hostlistExcludeDomains: '',
-    payload: 'http_req,tls_client_hello',
-    outRange: '-s34228',
-    inRange: 'x',
-    luaDesync: [
-      'http_hostcase',
-      'fake:blob=fake_default_tls:tcp_seq=-10000:repeats=6:tls_mod=rnd,dupsid,sni=www.google.com',
-      'multisplit:pos=1,midsld'
-    ],
-    customArgs: '--new --filter-udp=443 --filter-l7=quic --payload=quic_initial --lua-desync=fake:blob=fake_default_quic:repeats=11 --new --filter-udp=19294-19344,50000-65535 --filter-l7=discord,stun --payload=all --lua-desync=fake:blob=fake_default_discord:repeats=6',
-    enabled: true
-  },
-  {
-    id: 'strat-custom-16-burst',
-    name: 'Custom 8: Aggressive 16-Burst (Интенсивная десинхронизация)',
-    wfTcpOut: '80,443,2053,2083,2087,2096,8443',
-    wfUdpOut: '443,19294-19344,50000-65535',
-    wfTcpIn: '',
-    wfUdpIn: '',
-    filterTcp: '80,443,2053,2083,2087,2096,8443',
-    filterUdp: '',
-    filterL7: 'http,tls',
-    hostlistDomains: '',
-    hostlistExcludeDomains: '',
-    payload: 'tls_client_hello',
-    outRange: '-s34228',
-    inRange: 'x',
-    luaDesync: [
-      'fake:blob=fake_default_tls:tcp_seq=-10000:repeats=16:tls_mod=rnd,dupsid,sni=www.google.com',
-      'multidisorder:pos=1,midsld'
-    ],
-    customArgs: '--new --filter-udp=443 --filter-l7=quic --payload=quic_initial --lua-desync=fake:blob=fake_default_quic:repeats=16 --new --filter-udp=19294-19344,50000-65535 --filter-l7=discord,stun --payload=all --lua-desync=fake:blob=fake_default_discord:repeats=12',
-    enabled: true
-  },
-  {
-    id: 'strat-custom-padencap',
-    name: 'Custom 9: PadEncap TLS Length Obfuscation (Модификация длины записей)',
-    wfTcpOut: '80,443,2053,2083,2087,2096,8443',
-    wfUdpOut: '443,19294-19344,50000-65535',
-    wfTcpIn: '',
-    wfUdpIn: '',
-    filterTcp: '80,443,2053,2083,2087,2096,8443',
-    filterUdp: '',
-    filterL7: 'http,tls',
-    hostlistDomains: '',
-    hostlistExcludeDomains: '',
-    payload: 'tls_client_hello',
-    outRange: '-s34228',
-    inRange: 'x',
-    luaDesync: [
-      'fake:blob=fake_default_tls:tcp_seq=-10000:repeats=8:tls_mod=rnd,dupsid,padencap',
-      'multisplit:pos=2,midsld'
-    ],
-    customArgs: '--new --filter-udp=443 --filter-l7=quic --payload=quic_initial --lua-desync=fake:blob=fake_default_quic:repeats=11 --new --filter-udp=19294-19344,50000-65535 --filter-l7=discord,stun --payload=all --lua-desync=fake:blob=fake_default_discord:repeats=6',
-    enabled: true
-  },
-  {
-    id: 'strat-custom-stealth-split',
-    name: 'Custom 10: Stealth Pure Split (100% чистый сплит без фейков)',
-    wfTcpOut: '80,443,2053,2083,2087,2096,8443',
-    wfUdpOut: '443,19294-19344,50000-65535',
-    wfTcpIn: '',
-    wfUdpIn: '',
-    filterTcp: '80,443,2053,2083,2087,2096,8443',
-    filterUdp: '',
-    filterL7: 'http,tls',
-    hostlistDomains: '',
-    hostlistExcludeDomains: '',
-    payload: 'tls_client_hello',
-    outRange: '-s34228',
-    inRange: 'x',
-    luaDesync: [
-      'multisplit:pos=2'
-    ],
-    customArgs: '--new --filter-udp=443 --filter-l7=quic --payload=quic_initial --lua-desync=fake:blob=fake_default_quic:repeats=11 --new --filter-udp=19294-19344,50000-65535 --filter-l7=discord,stun --payload=all --lua-desync=fake:blob=fake_default_discord:repeats=6',
-    enabled: true
-  }
-]
-
 const defaultDnsRules: DnsRule[] = [
   {
     id: 'rule-sample-1',
-    domain: 'rutracker.org',
-    ip: '104.21.32.39',
+    domain: '*.discord.gg',
+    ip: '162.159.130.233',
     enabled: true
   },
   {
@@ -391,43 +65,55 @@ const defaultAppConfig: AppConfig = {
   zapretPath: '',
   autoStartWinws: false,
   autoStartDns: false,
+  autoStartTgProxy: false,
   minimizeToTray: true,
   upstreamDns: '8.8.8.8',
+  tgProxyPort: 1443,
+  tgProxySecret: '',
   dnsRules: defaultDnsRules,
-  activeStrategyId: 'strat-flowseal-main',
+  activeStrategyId: '1',
   windowBounds: { width: 1280, height: 800 }
 }
 
 export class ConfigStore {
+  private baseDir: string
   private configPath: string
-  private strategiesPath: string
+  private userStrategiesPath: string
+  private userStrategiesDir: string
+  private legacyStrategiesPath: string
   private reportsPath: string
   private configData: AppConfig
-  private strategiesData: StrategyProfile[]
-  private reportsData: Record<string, any>
+  private strategiesData: StrategyProfile[] = []
+  private reportsData: Record<string, any> = {}
 
   constructor() {
-    let baseDir = process.cwd()
+    this.baseDir = process.cwd()
     try {
       if (app && app.getPath) {
-        baseDir = app.getPath('userData')
+        this.baseDir = app.getPath('userData')
       }
     } catch {}
 
-    if (!existsSync(baseDir)) {
-      mkdirSync(baseDir, { recursive: true })
+    if (!existsSync(this.baseDir)) {
+      mkdirSync(this.baseDir, { recursive: true })
     }
 
-    this.configPath = join(baseDir, 'config.json')
-    this.strategiesPath = join(baseDir, 'strategies.json')
-    this.reportsPath = join(baseDir, 'benchmark-reports.json')
+    this.userStrategiesDir = join(this.baseDir, 'strategies')
+    if (!existsSync(this.userStrategiesDir)) {
+      mkdirSync(this.userStrategiesDir, { recursive: true })
+    }
+
+    this.configPath = join(this.baseDir, 'config.json')
+    this.userStrategiesPath = join(this.baseDir, 'user-strategies.json')
+    this.legacyStrategiesPath = join(this.baseDir, 'strategies.json')
+    this.reportsPath = join(this.baseDir, 'benchmark-reports.json')
 
     this.configData = this.loadConfig()
-    this.strategiesData = this.loadStrategies()
     this.reportsData = this.loadReports()
+    this.reloadAllStrategies()
   }
 
-  // ============ Config Management ============
+  // ============ Config Management (config.json) ============
   private loadConfig(): AppConfig {
     try {
       if (existsSync(this.configPath)) {
@@ -435,8 +121,8 @@ export class ConfigStore {
         const parsed = JSON.parse(raw)
         return { ...defaultAppConfig, ...parsed }
       }
-    } catch (e) {
-      console.error('Error loading config.json:', e)
+    } catch (e: any) {
+      appLogger.error('Ошибка загрузки config.json', e)
     }
     return { ...defaultAppConfig }
   }
@@ -444,8 +130,8 @@ export class ConfigStore {
   private saveConfig(): void {
     try {
       writeFileSync(this.configPath, JSON.stringify(this.configData, null, 2), 'utf-8')
-    } catch (e) {
-      console.error('Error saving config.json:', e)
+    } catch (e: any) {
+      appLogger.error('Ошибка сохранения config.json', e)
     }
   }
 
@@ -463,70 +149,261 @@ export class ConfigStore {
     return { ...this.configData }
   }
 
-  // ============ Strategy Storage (strategies.json) ============
-  private loadStrategies(): StrategyProfile[] {
+  // ============ Multi-File Strategy Storage ============
+  private getBuiltInStrategiesDirs(): string[] {
+    return [
+      (process as any).resourcesPath ? join((process as any).resourcesPath, 'resources', 'strategies') : '',
+      (process as any).resourcesPath ? join((process as any).resourcesPath, 'strategies') : '',
+      join(process.cwd(), 'resources', 'strategies'),
+      join(__dirname, '../../resources/strategies'),
+      join(__dirname, '../resources/strategies')
+    ].filter(Boolean)
+  }
+
+  private sanitizeStrategy(s: any): StrategyProfile | null {
+    if (!s || typeof s !== 'object') return null
+    if (typeof s.id !== 'string' || !s.id.trim()) return null
+    if (typeof s.name !== 'string' || !s.name.trim()) return null
+
+    return {
+      id: String(s.id).trim(),
+      name: String(s.name).trim(),
+      wfTcpOut: typeof s.wfTcpOut === 'string' ? s.wfTcpOut.trim() : '',
+      wfUdpOut: typeof s.wfUdpOut === 'string' ? s.wfUdpOut.trim() : '',
+      wfTcpIn: typeof s.wfTcpIn === 'string' ? s.wfTcpIn.trim() : '',
+      wfUdpIn: typeof s.wfUdpIn === 'string' ? s.wfUdpIn.trim() : '',
+      filterTcp: typeof s.filterTcp === 'string' ? s.filterTcp.trim() : '',
+      filterUdp: typeof s.filterUdp === 'string' ? s.filterUdp.trim() : '',
+      filterL7: typeof s.filterL7 === 'string' ? s.filterL7.trim() : '',
+      hostlistDomains: typeof s.hostlistDomains === 'string' ? s.hostlistDomains.trim() : '',
+      hostlistExcludeDomains: typeof s.hostlistExcludeDomains === 'string' ? s.hostlistExcludeDomains.trim() : '',
+      luaDesync: Array.isArray(s.luaDesync) ? s.luaDesync.filter((x: any) => typeof x === 'string' && x.trim()).map((x: string) => x.trim()) : [],
+      outRange: typeof s.outRange === 'string' ? s.outRange.trim() : '',
+      inRange: typeof s.inRange === 'string' ? s.inRange.trim() : '',
+      payload: typeof s.payload === 'string' ? s.payload.trim() : '',
+      customArgs: typeof s.customArgs === 'string' ? s.customArgs.trim() : '',
+      enabled: typeof s.enabled === 'boolean' ? s.enabled : true,
+      isUserCustom: Boolean(s.isUserCustom)
+    }
+  }
+
+  private loadStrategiesFromDirectory(dirPath: string): StrategyProfile[] {
+    const list: StrategyProfile[] = []
+    if (!existsSync(dirPath)) return list
+
     try {
-      if (existsSync(this.strategiesPath)) {
-        const raw = readFileSync(this.strategiesPath, 'utf-8')
-        const loaded: StrategyProfile[] = JSON.parse(raw)
-        
-        // Ensure default strategies exist with latest refined parameters
-        const custom = (loaded || []).filter(s => !defaultStrategies.some(ds => ds.id === s.id))
-        const merged = [...defaultStrategies, ...custom]
-        return merged
+      const files = readdirSync(dirPath)
+      for (const f of files) {
+        if (f.endsWith('.json')) {
+          const filePath = join(dirPath, f)
+          try {
+            const raw = readFileSync(filePath, 'utf-8')
+            const parsed = JSON.parse(raw)
+            if (Array.isArray(parsed)) {
+              for (const item of parsed) {
+                const valid = this.sanitizeStrategy(item)
+                if (valid) list.push(valid)
+              }
+            } else if (parsed && parsed.id) {
+              const valid = this.sanitizeStrategy(parsed)
+              if (valid) list.push(valid)
+            }
+          } catch (err: any) {
+            appLogger.warn(`Не удалось прочитать стратегии из файла ${filePath}: ${err.message}`)
+          }
+        }
       }
-    } catch (e) {
-      console.error('Error loading strategies.json:', e)
+    } catch (e: any) {
+      appLogger.error(`Ошибка сканирования директории ${dirPath}`, e)
     }
-    
-    // First time init: write default strategies
-    this.saveStrategiesDirect(defaultStrategies)
-    return [...defaultStrategies]
+
+    return list
   }
 
-  private saveStrategiesDirect(list: StrategyProfile[]): void {
-    try {
-      writeFileSync(this.strategiesPath, JSON.stringify(list, null, 2), 'utf-8')
-    } catch (e) {
-      console.error('Error saving strategies.json:', e)
-    }
-  }
+  public reloadAllStrategies(): StrategyProfile[] {
+    const loadedMap = new Map<string, StrategyProfile>()
 
-  private saveStrategies(): void {
-    this.saveStrategiesDirect(this.strategiesData)
+    // 1. Scan built-in strategy directories
+    for (const dir of this.getBuiltInStrategiesDirs()) {
+      if (existsSync(dir)) {
+        const strats = this.loadStrategiesFromDirectory(dir)
+        for (const s of strats) {
+          if (s.id) loadedMap.set(s.id, { ...s, isUserCustom: false })
+        }
+      }
+    }
+
+    // 1.1 Legacy single-file fallback (resources/strategies.json)
+    if (loadedMap.size === 0) {
+      const legacyPaths = [
+        (process as any).resourcesPath ? join((process as any).resourcesPath, 'resources', 'strategies.json') : '',
+        join(process.cwd(), 'resources', 'strategies.json'),
+        join(__dirname, '../../resources/strategies.json')
+      ].filter(Boolean)
+
+      for (const p of legacyPaths) {
+        if (existsSync(p)) {
+          try {
+            const parsed = JSON.parse(readFileSync(p, 'utf-8'))
+            if (Array.isArray(parsed)) {
+              for (const s of parsed) {
+                if (s.id) loadedMap.set(s.id, { ...s, isUserCustom: false })
+              }
+            }
+          } catch {}
+        }
+      }
+    }
+
+    // 2. Scan user strategies directory (%APPDATA%\zapret2-gui\strategies\*.json)
+    if (existsSync(this.userStrategiesDir)) {
+      const userStrats = this.loadStrategiesFromDirectory(this.userStrategiesDir)
+      for (const s of userStrats) {
+        if (s.id) loadedMap.set(s.id, s)
+      }
+    }
+
+    // 3. Scan user-strategies.json
+    if (existsSync(this.userStrategiesPath)) {
+      try {
+        const raw = readFileSync(this.userStrategiesPath, 'utf-8')
+        const userList: StrategyProfile[] = JSON.parse(raw)
+        if (Array.isArray(userList)) {
+          for (const s of userList) {
+            if (s.id) loadedMap.set(s.id, { ...s, isUserCustom: true })
+          }
+        }
+      } catch (e: any) {
+        appLogger.error('Ошибка загрузки user-strategies.json', e)
+      }
+    }
+
+    // 4. Fallback legacy userData strategies.json
+    if (existsSync(this.legacyStrategiesPath)) {
+      try {
+        const raw = readFileSync(this.legacyStrategiesPath, 'utf-8')
+        const legList: StrategyProfile[] = JSON.parse(raw)
+        if (Array.isArray(legList)) {
+          for (const s of legList) {
+            if (s.id && !loadedMap.has(s.id)) {
+              loadedMap.set(s.id, { ...s, isUserCustom: true })
+            }
+          }
+        }
+      } catch {}
+    }
+
+    this.strategiesData = Array.from(loadedMap.values())
+    appLogger.info(`Загружено стратегий: ${this.strategiesData.length}`)
+    return this.strategiesData
   }
 
   getStrategies(): StrategyProfile[] {
+    if (this.strategiesData.length === 0) {
+      return this.reloadAllStrategies()
+    }
     return [...this.strategiesData]
   }
 
-  addStrategy(strategy: StrategyProfile): void {
-    this.strategiesData.push(strategy)
-    this.saveStrategies()
+  getStrategyById(id: string): StrategyProfile | null {
+    return this.strategiesData.find(s => s.id === id) || null
   }
 
-  updateStrategy(id: string, updates: Partial<StrategyProfile>): void {
-    const idx = this.strategiesData.findIndex(s => s.id === id)
+  saveStrategy(strategy: StrategyProfile): void {
+    strategy.isUserCustom = true
+    const idx = this.strategiesData.findIndex(s => s.id === strategy.id)
     if (idx !== -1) {
-      this.strategiesData[idx] = { ...this.strategiesData[idx], ...updates }
-      this.saveStrategies()
+      this.strategiesData[idx] = strategy
+    } else {
+      this.strategiesData.push(strategy)
     }
+
+    this.saveUserStrategies()
+    appLogger.info(`Сохранена стратегия: ${strategy.name} (id: ${strategy.id})`)
   }
 
   deleteStrategy(id: string): void {
-    this.strategiesData = this.strategiesData.filter(s => s.id !== id)
-    this.saveStrategies()
+    const s = this.strategiesData.find(st => st.id === id)
+    this.strategiesData = this.strategiesData.filter(st => st.id !== id)
+    this.saveUserStrategies()
+    appLogger.info(`Удалена стратегия: ${s?.name || id}`)
   }
 
-  // ============ Benchmark Reports Storage (benchmark-reports.json) ============
+  private saveUserStrategies(): void {
+    const userCustomList = this.strategiesData.filter(s => s.isUserCustom)
+    try {
+      writeFileSync(this.userStrategiesPath, JSON.stringify(userCustomList, null, 2), 'utf-8')
+    } catch (e: any) {
+      appLogger.error('Ошибка сохранения user-strategies.json', e)
+    }
+  }
+
+  // ============ Sync Strategies from GitHub Repository ============
+  async syncStrategiesFromGitHub(): Promise<{ success: boolean; count: number; error?: string }> {
+    appLogger.info('Запрос обновления стратегий из GitHub репозитория...')
+    const url = 'https://raw.githubusercontent.com/Workezy/Zapret-2-GUI/main/resources/strategies/default.json'
+
+    return new Promise((resolve) => {
+      https.get(url, { headers: { 'User-Agent': 'Zapret-2-GUI-App' }, timeout: 10000 }, (res) => {
+        if (res.statusCode !== 200) {
+          appLogger.warn(`GitHub вернул статус ${res.statusCode} при попытке обновить стратегии`)
+          resolve({ success: false, count: 0, error: `GitHub HTTP ${res.statusCode}` })
+          return
+        }
+
+        let raw = ''
+        res.on('data', chunk => raw += chunk)
+        res.on('end', () => {
+          try {
+            const parsed = JSON.parse(raw)
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              const sanitizedList: StrategyProfile[] = []
+              for (const item of parsed) {
+                const s = this.sanitizeStrategy(item)
+                if (s) sanitizedList.push(s)
+              }
+
+              if (sanitizedList.length === 0) {
+                resolve({ success: false, count: 0, error: 'В файле нет валидных стратегий' })
+                return
+              }
+
+              const targetFile = join(this.userStrategiesDir, 'github-default.json')
+              writeFileSync(targetFile, JSON.stringify(sanitizedList, null, 2), 'utf-8')
+              
+              // Also update dev/local resources if accessible
+              const devPath = join(process.cwd(), 'resources', 'strategies', 'default.json')
+              if (existsSync(join(process.cwd(), 'resources', 'strategies'))) {
+                try { writeFileSync(devPath, JSON.stringify(sanitizedList, null, 2), 'utf-8') } catch {}
+              }
+
+              this.reloadAllStrategies()
+              appLogger.system(`Стратегии успешно обновлены из GitHub (${sanitizedList.length} шт.)`)
+              resolve({ success: true, count: sanitizedList.length })
+            } else {
+              resolve({ success: false, count: 0, error: 'Получен пустой список стратегий' })
+            }
+          } catch (err: any) {
+            appLogger.error('Ошибка разбора JSON стратегий с GitHub', err)
+            resolve({ success: false, count: 0, error: err.message })
+          }
+        })
+      }).on('error', (err) => {
+        appLogger.error('Ошибка сети при обновлении стратегий', err)
+        resolve({ success: false, count: 0, error: err.message })
+      })
+    })
+  }
+
+  // ============ Benchmark Reports Storage ============
   private loadReports(): Record<string, any> {
     try {
       if (existsSync(this.reportsPath)) {
         const raw = readFileSync(this.reportsPath, 'utf-8')
         return JSON.parse(raw)
       }
-    } catch (e) {
-      console.error('Error loading benchmark-reports.json:', e)
+    } catch (e: any) {
+      appLogger.error('Ошибка загрузки benchmark-reports.json', e)
     }
     return {}
   }
@@ -534,8 +411,8 @@ export class ConfigStore {
   private saveReports(): void {
     try {
       writeFileSync(this.reportsPath, JSON.stringify(this.reportsData, null, 2), 'utf-8')
-    } catch (e) {
-      console.error('Error saving benchmark-reports.json:', e)
+    } catch (e: any) {
+      appLogger.error('Ошибка сохранения benchmark-reports.json', e)
     }
   }
 

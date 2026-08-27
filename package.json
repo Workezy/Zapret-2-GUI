@@ -29,13 +29,11 @@
     "typescript": "^7.0.2",
     "vite": "^7.3.6"
   },
-  "dependencies": {
-    "dns2": "^3.1.1",
-    "electron-store": "^11.0.2"
-  },
+  "dependencies": {},
   "build": {
     "appId": "com.zapret2.gui",
     "productName": "Zapret-2 GUI",
+    "compression": "normal",
     "directories": {
       "output": "release"
     },
@@ -52,15 +50,18 @@
         ]
       },
       {
-        "from": "resources",
-        "to": "resources",
+        "from": "bin/tgproxy",
+        "to": "bin/tgproxy",
         "filter": [
           "**/*"
         ]
       },
       {
-        "from": "src/main/app-info.json",
-        "to": "app-info.json"
+        "from": "resources",
+        "to": "resources",
+        "filter": [
+          "**/*"
+        ]
       }
     ],
     "win": {

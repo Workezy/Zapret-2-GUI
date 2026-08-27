@@ -33,7 +33,6 @@ export class DnsProxy extends EventEmitter {
   private stats = { totalQueries: 0, spoofedQueries: 0, passedQueries: 0 }
   private logBuffer: DnsLogEntry[] = []
   private readonly maxLogEntries = 1000
-  private originalDns: string | null = null
 
   constructor(configStore: ConfigStore) {
     super()
@@ -44,37 +43,58 @@ export class DnsProxy extends EventEmitter {
     if (this.running) throw new Error('DNS-прокси уже запущен')
 
     return new Promise((resolve, reject) => {
-      this.server = dgram.createSocket('udp4')
+      try {
+        const socket = dgram.createSocket('udp4')
+        this.server = socket
 
-      this.server.on('message', (msg, rinfo) => {
-        this.handleQuery(msg, rinfo)
-      })
+        socket.on('message', (msg, rinfo) => {
+          this.handleQuery(msg, rinfo)
+        })
 
-      this.server.on('error', (err) => {
-        this.emit('error', `DNS ошибка: ${err.message}`)
+        socket.on('error', (err) => {
+          this.running = false
+          this.server = null
+          try { socket.close() } catch {}
+          this.emit('error', `DNS ошибка: ${err.message}`)
+          reject(err)
+        })
+
+        socket.bind(53, '127.0.0.1', () => {
+          this.running = true
+          this.emit('log', '[DNS] Прокси запущен на 127.0.0.1:53')
+          this.emit('statusChange', this.getStatus())
+          resolve()
+        })
+      } catch (err) {
+        this.running = false
+        this.server = null
         reject(err)
-      })
-
-      this.server.bind(53, '127.0.0.1', () => {
-        this.running = true
-        this.emit('log', '[DNS] Прокси запущен на 127.0.0.1:53')
-        this.emit('statusChange', { running: true })
-        resolve()
-      })
+      }
     })
   }
 
   async stop(): Promise<void> {
-    if (!this.server) return
+    if (!this.server) {
+      this.running = false
+      this.emit('statusChange', this.getStatus())
+      return
+    }
 
     return new Promise((resolve) => {
-      this.server!.close(() => {
-        this.running = false
-        this.server = null
-        this.emit('log', '[DNS] Прокси остановлен')
-        this.emit('statusChange', { running: false })
+      const s = this.server
+      this.server = null
+      this.running = false
+
+      try {
+        s?.close(() => {
+          this.emit('log', '[DNS] Прокси остановлен')
+          this.emit('statusChange', this.getStatus())
+          resolve()
+        })
+      } catch {
+        this.emit('statusChange', this.getStatus())
         resolve()
-      })
+      }
     })
   }
 
@@ -93,7 +113,9 @@ export class DnsProxy extends EventEmitter {
       if (rule && rule.enabled && question.type === 1) {
         // A record query - return spoofed IP
         const response = this.buildSpoofedResponse(msg, header, question, rule.ip)
-        this.server?.send(response, rinfo.port, rinfo.address)
+        try {
+          this.server?.send(response, rinfo.port, rinfo.address)
+        } catch {}
         
         this.stats.spoofedQueries++
         this.addLogEntry({
@@ -105,6 +127,7 @@ export class DnsProxy extends EventEmitter {
           upstream: false
         })
         this.emit('log', `[DNS] SPOOFED: ${question.name} → ${rule.ip}`)
+        this.emit('query', { domain: question.name, resultIp: rule.ip, spoofed: true })
       } else {
         // Forward to upstream DNS
         const upstream = this.configStore.get('upstreamDns', '8.8.8.8')
@@ -119,15 +142,35 @@ export class DnsProxy extends EventEmitter {
   }
 
   private forwardQuery(msg: Buffer, clientInfo: dgram.RemoteInfo, upstream: string, domain: string): void {
-    const client = dgram.createSocket('udp4')
-    
+    let isClosed = false
+    let client: dgram.Socket | null = null
+
+    try {
+      client = dgram.createSocket('udp4')
+    } catch {
+      return
+    }
+
+    const safeClose = () => {
+      if (isClosed) return
+      isClosed = true
+      clearTimeout(timeout)
+      try {
+        client?.close()
+      } catch {}
+      client = null
+    }
+
     const timeout = setTimeout(() => {
-      client.close()
+      safeClose()
     }, 5000)
 
     client.on('message', (response) => {
-      clearTimeout(timeout)
-      this.server?.send(response, clientInfo.port, clientInfo.address)
+      if (!isClosed && this.server) {
+        try {
+          this.server.send(response, clientInfo.port, clientInfo.address)
+        } catch {}
+      }
       
       this.addLogEntry({
         timestamp: Date.now(),
@@ -138,15 +181,21 @@ export class DnsProxy extends EventEmitter {
         upstream: true
       })
       this.emit('log', `[DNS] FORWARD: ${domain} → ${upstream}`)
-      client.close()
+      this.emit('query', { domain, resultIp: upstream, spoofed: false })
+      safeClose()
     })
 
     client.on('error', () => {
-      clearTimeout(timeout)
-      client.close()
+      safeClose()
     })
 
-    client.send(msg, 53, upstream)
+    try {
+      client.send(msg, 53, upstream, (err) => {
+        if (err) safeClose()
+      })
+    } catch {
+      safeClose()
+    }
   }
 
   private findMatchingRule(domain: string): DnsRule | null {
@@ -168,7 +217,7 @@ export class DnsProxy extends EventEmitter {
         }
       }
 
-      // Subdomain match (like zapret2 hostlists)
+      // Subdomain match
       if (domain.toLowerCase().endsWith('.' + rule.domain.toLowerCase())) {
         return rule
       }
@@ -235,8 +284,7 @@ export class DnsProxy extends EventEmitter {
   private buildSpoofedResponse(query: Buffer, header: DnsHeader, question: DnsQuestion, ip: string): Buffer {
     const parts = ip.split('.').map(Number)
     
-    // Copy the original query
-    const response = Buffer.alloc(query.length + 16) // extra space for answer
+    const response = Buffer.alloc(query.length + 16)
     query.copy(response)
 
     // Set response flags: QR=1, AA=1, RA=1
@@ -249,7 +297,7 @@ export class DnsProxy extends EventEmitter {
     while (pos < query.length && query[pos] !== 0) {
       pos += query[pos] + 1
     }
-    pos += 5 // null byte + type(2) + class(2)
+    pos += 5
 
     // Answer: pointer to question name
     response.writeUInt16BE(0xc00c, pos)
@@ -281,7 +329,12 @@ export class DnsProxy extends EventEmitter {
   }
 
   getStatus() {
-    return { running: this.running }
+    return {
+      running: this.running,
+      port: 53,
+      queriesTotal: this.stats.totalQueries,
+      queriesSpoofed: this.stats.spoofedQueries
+    }
   }
 
   getLogs(): DnsLogEntry[] {

@@ -1,61 +1,58 @@
 import { Icons } from '../components/icons'
 import { showToast } from '../components/toast'
 
-function generateId(): string {
-  return Date.now().toString(36) + Math.random().toString(36).substr(2, 9)
-}
-
-let isBenchmarking = false
-let selectedStrategyIds = new Set<string>()
-
 export function renderStrategies(): string {
   return `
     <div class="page active" id="page-strategies">
       <div class="page-header">
-        <h1 class="page-title"><span class="title-icon" style="color:var(--accent-blue); display:inline-flex; align-items:center;">${Icons.shield(22)}</span> Сетевые профили и стратегии</h1>
-        <p class="page-subtitle">Каталог Flowseal + 10 авторских стратегий с возможностью выборочного тестирования</p>
+        <h1 class="page-title"><span class="title-icon" style="color:var(--accent-blue); display:inline-flex; align-items:center;">${Icons.shield(22)}</span> Стратегии и профили</h1>
+        <p class="page-subtitle">Каталог стратегий десинхронизации и автоматический бенчмарк</p>
       </div>
 
-      <!-- Strategy Auto-Benchmark Card -->
-      <div class="card mb-16" style="border-color: rgba(0, 212, 255, 0.3); background: linear-gradient(135deg, rgba(17, 24, 39, 0.9), rgba(15, 30, 50, 0.6));">
-        <div class="flex items-center justify-between flex-wrap gap-12">
+      <!-- Benchmark Card -->
+      <div class="card mb-16" style="background: linear-gradient(135deg, rgba(0, 212, 255, 0.05) 0%, rgba(0, 255, 136, 0.03) 100%); border-color: rgba(0, 212, 255, 0.2);">
+        <div class="card-header" style="margin-bottom:12px;">
           <div>
-            <div style="font-size:16px; font-weight:700; color:var(--text-primary); display:flex; align-items:center; gap:8px;">
-              <span style="color:var(--accent-cyan); display:inline-flex;">${Icons.bolt(18)}</span>
+            <span class="card-title" style="display:inline-flex; align-items:center; gap:8px;">
+              <span style="color:var(--accent-blue); display:inline-flex;">${Icons.bolt(18)}</span>
               <span>Автоподбор и выборочное тестирование</span>
-              <span class="badge badge-info">Benchmark</span>
-            </div>
+              <span class="badge badge-info" style="font-size:10px; text-transform:uppercase;">Benchmark</span>
+            </span>
             <div style="font-size:12px; color:var(--text-muted); margin-top:4px;">
               Тестирует доступность YouTube 4K, Discord API, Voice и DNS через реальные TCP-пакеты
             </div>
           </div>
-          <div class="flex items-center gap-8">
+          <div class="flex gap-8 items-center">
             <button class="btn btn-sm" id="btn-toggle-select-all">Выбрать все</button>
-            <button class="btn btn-primary btn-lg" id="btn-start-benchmark" style="display:inline-flex; align-items:center; gap:6px;">
-              <span style="display:inline-flex;">${Icons.play(16)}</span>
-              <span id="btn-benchmark-label">Тестировать все</span>
+            <button class="btn btn-danger btn-sm" id="btn-stop-benchmark" style="display:none; align-items:center; gap:6px;" title="Прервать тестирование">
+              <span>${Icons.x(12)}</span>
+              <span>Остановить</span>
+            </button>
+            <button class="btn btn-primary" id="btn-start-benchmark" style="display:inline-flex; align-items:center; gap:6px;">
+              <span id="btn-benchmark-spinner" style="display:none;" class="spinner"></span>
+              <span id="btn-benchmark-label">Начать автоподбор</span>
             </button>
           </div>
         </div>
 
-        <!-- Benchmark Progress Container -->
-        <div id="benchmark-progress-box" style="display:none; margin-top:16px; padding-top:16px; border-top:1px solid var(--border-color);">
-          <div class="flex items-center justify-between mb-8" style="font-size:13px;">
-            <span id="benchmark-status-text">Запуск тестов...</span>
-            <span id="benchmark-count-text" class="mono">0 / 0</span>
+        <!-- Benchmark Results Panel (Hidden until run) -->
+        <div id="benchmark-results-card" style="display:none; margin-top:16px;">
+          <div class="divider" style="margin:12px 0;"></div>
+          <div class="flex items-center justify-between mb-8">
+            <span style="font-size:13px; font-weight:600; color:var(--text-primary);" id="benchmark-status-text">
+              Подготовка к тестированию...
+            </span>
+            <span class="mono" style="font-size:12px; color:var(--text-secondary);" id="benchmark-count-text">0 / 0</span>
           </div>
-          <div style="height:6px; background:var(--bg-tertiary); border-radius:3px; overflow:hidden;">
-            <div id="benchmark-progress-bar" style="height:100%; width:0%; background:linear-gradient(90deg, var(--accent-blue), var(--accent-green)); transition:width 0.3s ease;"></div>
+          <div style="width:100%; height:6px; background:rgba(255,255,255,0.06); border-radius:3px; overflow:hidden; margin-bottom:16px;">
+            <div id="benchmark-progress-bar" style="width:0%; height:100%; background:linear-gradient(90deg, var(--accent-blue), var(--accent-green)); transition:width 0.3s ease;"></div>
           </div>
-        </div>
 
-        <!-- Benchmark Results Table -->
-        <div id="benchmark-results-box" style="display:none; margin-top:16px;">
           <div class="table-container">
             <table>
               <thead>
                 <tr>
-                  <th>Статус</th>
+                  <th style="width:40px;">Статус</th>
                   <th>Стратегия</th>
                   <th>Вердикт</th>
                   <th>Пинг</th>
@@ -69,34 +66,44 @@ export function renderStrategies(): string {
         </div>
       </div>
 
-      <!-- Strategy List Header -->
-      <div class="flex items-center justify-between mb-16">
-        <div class="flex items-center gap-12">
-          <h2 style="font-size:15px; font-weight:600; color:var(--text-secondary);">Каталог стратегий (strategies.json)</h2>
-          <span id="selected-count-badge" class="badge" style="display:none;">Выбрано: 0</span>
+      <!-- Strategy Actions Bar -->
+      <div class="flex justify-between items-center mb-16 flex-wrap gap-12">
+        <div class="flex gap-8 items-center flex-wrap">
+          <span style="font-size:13px; font-weight:600; color:var(--text-secondary);">Каталог стратегий</span>
+          <span class="badge" id="strategy-count-badge" style="background:rgba(255,255,255,0.06);">0</span>
+          <button class="btn btn-sm" id="btn-open-strategies-folder" title="Открыть файл и папку со стратегиями в Проводнике Windows" style="display:inline-flex; align-items:center; gap:6px; margin-left:6px;">
+            <span>${Icons.folder(14)}</span>
+            <span>Папка со стратегиями</span>
+          </button>
+          <button class="btn btn-sm" id="btn-sync-strategies" title="Загрузить актуальные стратегии из GitHub репозитория" style="display:inline-flex; align-items:center; gap:6px; margin-left:6px;">
+            <span id="sync-spinner" class="spinner" style="display:none; width:12px; height:12px;"></span>
+            <span id="sync-icon" style="display:inline-flex;">${Icons.refresh(14)}</span>
+            <span>Обновить из GitHub</span>
+          </button>
         </div>
-        <div class="flex gap-8">
-          <button class="btn btn-primary" id="btn-add-strategy">+ Создать стратегию</button>
-        </div>
+        <button class="btn btn-primary" id="btn-add-strategy" style="display:inline-flex; align-items:center; gap:6px;">
+          <span>+</span>
+          <span>Создать стратегию</span>
+        </button>
       </div>
 
-      <!-- Strategy List -->
-      <div id="strategy-list" class="flex flex-col gap-12"></div>
+      <!-- Strategy List Container -->
+      <div class="flex flex-col gap-12" id="strategy-list"></div>
 
-      <!-- Strategy Editor (hidden by default) -->
-      <div id="strategy-editor" style="display:none;">
-        <div class="card mt-16">
-          <div class="card-header">
-            <span class="card-title" style="display:inline-flex; align-items:center; gap:8px;">${Icons.edit(18, 'var(--accent-blue)')} Редактор стратегии</span>
-            <button class="btn btn-sm" id="btn-cancel-edit">Отмена</button>
-          </div>
+      <!-- Strategy Editor (Hidden modal/inline view) -->
+      <div id="strategy-editor" style="display:none;" class="card">
+        <div class="card-header">
+          <span class="card-title" id="editor-title">Редактирование стратегии</span>
+          <button class="btn btn-sm" id="btn-cancel-edit">${Icons.x(14)}</button>
+        </div>
 
+        <div class="flex flex-col gap-16">
           <input type="hidden" id="edit-strategy-id">
 
           <div class="form-row">
             <div class="input-group">
-              <label class="input-label">Название</label>
-              <input type="text" class="input" id="edit-name" placeholder="Моя стратегия">
+              <label class="input-label">Название стратегии</label>
+              <input type="text" class="input" id="edit-name" placeholder="Например: Стратегия 1">
             </div>
           </div>
 
@@ -201,8 +208,33 @@ export function renderStrategies(): string {
   `
 }
 
+// Module-level state singleton to preserve test run state across tab switches
+interface TesterState {
+  isTesting: boolean
+  current: number
+  total: number
+  strategyName: string
+  reports: Map<string, any>
+  isEventsBound: boolean
+}
+
+const testerState: TesterState = {
+  isTesting: false,
+  current: 0,
+  total: 0,
+  strategyName: '',
+  reports: new Map(),
+  isEventsBound: false
+}
+
+let selectedStrategyIds: Set<string> = new Set()
+
 export async function initStrategies(): Promise<void> {
+  bindTesterEvents()
   await loadStrategies()
+
+  // Restore benchmark UI if testing was in progress or reports exist
+  restoreBenchmarkStateUI()
 
   document.getElementById('btn-add-strategy')?.addEventListener('click', () => {
     showEditor()
@@ -221,36 +253,149 @@ export async function initStrategies(): Promise<void> {
   // Select all / deselect all
   document.getElementById('btn-toggle-select-all')?.addEventListener('click', toggleSelectAll)
 
+  // Open strategies folder in Windows Explorer
+  document.getElementById('btn-open-strategies-folder')?.addEventListener('click', async () => {
+    await window.api.system.openStrategiesFolder()
+  })
+
+  // Sync strategies from GitHub
+  document.getElementById('btn-sync-strategies')?.addEventListener('click', async () => {
+    const syncBtn = document.getElementById('btn-sync-strategies') as HTMLButtonElement
+    const spinner = document.getElementById('sync-spinner')
+    const icon = document.getElementById('sync-icon')
+
+    if (syncBtn) syncBtn.disabled = true
+    if (spinner) spinner.style.display = 'inline-block'
+    if (icon) icon.style.display = 'none'
+
+    try {
+      const res = await window.api.strategies.syncGitHub()
+      if (res.success) {
+        showToast(`Стратегии успешно обновлены из GitHub (${res.count} шт.)`, 'success')
+        await loadStrategies()
+      } else {
+        showToast(`Не удалось обновить: ${res.error || 'Ошибка сети'}`, 'error')
+      }
+    } catch (err: any) {
+      showToast(`Ошибка: ${err.message}`, 'error')
+    } finally {
+      if (syncBtn) syncBtn.disabled = false
+      if (spinner) spinner.style.display = 'none'
+      if (icon) icon.style.display = 'inline-flex'
+    }
+  })
+
+  // Stop benchmark button handler
+  document.getElementById('btn-stop-benchmark')?.addEventListener('click', async () => {
+    const stopBtn = document.getElementById('btn-stop-benchmark') as HTMLButtonElement
+    if (stopBtn) stopBtn.disabled = true
+    await window.api.strategyTester.stop()
+    showToast('Тестирование стратегий остановлено', 'info')
+  })
+
   // Benchmark button handler
   document.getElementById('btn-start-benchmark')?.addEventListener('click', () => startBenchmark())
+}
 
-  // Register benchmark progress listeners
+function bindTesterEvents(): void {
+  if (testerState.isEventsBound) return
+  testerState.isEventsBound = true
+
   window.api.strategyTester.onProgress((data: any) => {
-    const statusText = document.getElementById('benchmark-status-text')
-    const countText = document.getElementById('benchmark-count-text')
-    const progressBar = document.getElementById('benchmark-progress-bar')
-
-    if (statusText) statusText.innerHTML = `Тестирование [${data.current}/${data.total}]: <strong>${data.strategyName}</strong>...`
-    if (countText) countText.textContent = `${data.current} / ${data.total}`
-    if (progressBar) progressBar.style.width = `${Math.round((data.current / data.total) * 100)}%`
+    testerState.isTesting = true
+    testerState.current = data.current
+    testerState.total = data.total
+    testerState.strategyName = data.strategyName
+    updateBenchmarkProgressUI()
   })
 
   window.api.strategyTester.onStrategyTested(async (report: any) => {
-    appendBenchmarkRow(report)
-    await loadStrategies() // Refresh status badges on cards
+    testerState.reports.set(report.strategyId, report)
+    updateOrAppendBenchmarkRow(report)
+    await loadStrategies()
   })
 
   window.api.strategyTester.onCompleted(async (reports: any[]) => {
+    testerState.isTesting = false
+    if (Array.isArray(reports)) {
+      for (const r of reports) {
+        testerState.reports.set(r.strategyId, r)
+      }
+    }
     finishBenchmark(reports)
     await loadStrategies()
   })
 }
 
+function updateBenchmarkProgressUI(): void {
+  const statusText = document.getElementById('benchmark-status-text')
+  const countText = document.getElementById('benchmark-count-text')
+  const progressBar = document.getElementById('benchmark-progress-bar')
+  const resultsCard = document.getElementById('benchmark-results-card')
+  const btn = document.getElementById('btn-start-benchmark') as HTMLButtonElement
+  const stopBtn = document.getElementById('btn-stop-benchmark') as HTMLButtonElement
+  const spinner = document.getElementById('btn-benchmark-spinner')
+  const label = document.getElementById('btn-benchmark-label')
+
+  if (resultsCard) resultsCard.style.display = 'block'
+  if (btn) btn.disabled = true
+  if (stopBtn) {
+    stopBtn.style.display = 'inline-flex'
+    stopBtn.disabled = false
+  }
+  if (spinner) spinner.style.display = 'inline-block'
+  if (label) label.textContent = 'Тестирование...'
+
+  if (statusText) {
+    statusText.innerHTML = `Тестирование [${testerState.current}/${testerState.total}]: <strong>${testerState.strategyName}</strong>...`
+  }
+  if (countText) countText.textContent = `${testerState.current} / ${testerState.total}`
+  if (progressBar && testerState.total > 0) {
+    progressBar.style.width = `${Math.round((testerState.current / testerState.total) * 100)}%`
+  }
+}
+
+function restoreBenchmarkStateUI(): void {
+  const resultsCard = document.getElementById('benchmark-results-card')
+  const tbody = document.getElementById('benchmark-results-tbody')
+  const stopBtn = document.getElementById('btn-stop-benchmark')
+  if (!resultsCard || !tbody) return
+
+  if (testerState.isTesting) {
+    resultsCard.style.display = 'block'
+    if (stopBtn) stopBtn.style.display = 'inline-flex'
+    updateBenchmarkProgressUI()
+    // Populate already collected reports
+    tbody.innerHTML = ''
+    for (const report of testerState.reports.values()) {
+      updateOrAppendBenchmarkRow(report)
+    }
+  } else if (testerState.reports.size > 0) {
+    resultsCard.style.display = 'block'
+    if (stopBtn) stopBtn.style.display = 'none'
+    const statusText = document.getElementById('benchmark-status-text')
+    const countText = document.getElementById('benchmark-count-text')
+    const progressBar = document.getElementById('benchmark-progress-bar')
+
+    if (progressBar) progressBar.style.width = '100%'
+    if (countText) countText.textContent = `${testerState.reports.size} / ${testerState.reports.size}`
+    if (statusText) statusText.innerHTML = `Тестирование завершено (${testerState.reports.size} стратегий)`
+
+    tbody.innerHTML = ''
+    for (const report of testerState.reports.values()) {
+      updateOrAppendBenchmarkRow(report)
+    }
+  }
+}
+
 async function loadStrategies(): Promise<void> {
-  const strategies = await window.api.strategies.getAll()
+  const strategies = (await window.api.strategies.getAll()) || []
   const activeId = await window.api.strategies.getActive()
   const reports = (await window.api.strategyTester.getReports()) || {}
   const container = document.getElementById('strategy-list')
+  const countBadge = document.getElementById('strategy-count-badge')
+
+  if (countBadge) countBadge.textContent = String(strategies.length)
   if (!container) return
 
   if (strategies.length === 0) {
@@ -265,11 +410,11 @@ async function loadStrategies(): Promise<void> {
   }
 
   container.innerHTML = strategies.map((s: any) => {
-    const report = reports[s.id]
+    const report = reports[s.id] || testerState.reports.get(s.id)
     let statusBadge = '<span class="badge" style="background:rgba(255,255,255,0.06); color:var(--text-muted);">Не тестировалась</span>'
     if (report) {
       if (report.internetBroken) {
-        statusBadge = '<span class="badge badge-danger">Ломает сеть</span>'
+        statusBadge = '<span class="badge badge-danger">Нарушает сеть</span>'
       } else if (report.working) {
         statusBadge = `<span class="badge badge-success" style="display:inline-flex; align-items:center; gap:4px;">${Icons.check(12)} Доступен (${report.avgLatencyMs || '~120'} ms)</span>`
       } else {
@@ -320,51 +465,52 @@ async function loadStrategies(): Promise<void> {
       const el = e.currentTarget as HTMLInputElement
       const id = el.getAttribute('data-chk-id')
       if (id) {
-        if (el.checked) {
-          selectedStrategyIds.add(id)
-        } else {
-          selectedStrategyIds.delete(id)
-        }
-        updateSelectionUI(strategies.length)
+        if (el.checked) selectedStrategyIds.add(id)
+        else selectedStrategyIds.delete(id)
+        updateSelectAllButtonText()
       }
     })
   })
 
-  // Bind Single test button
+  // Bind test single strategy
   container.querySelectorAll('button[data-test-single-id]').forEach(btn => {
     btn.addEventListener('click', async (e) => {
       const id = (e.currentTarget as HTMLElement).getAttribute('data-test-single-id')
       if (id) {
-        await startBenchmark([id])
+        startBenchmark([id])
       }
     })
   })
 
-  // Bind action buttons
+  // Bind activate strategy
   container.querySelectorAll('button[data-act-id]').forEach(btn => {
     btn.addEventListener('click', async (e) => {
       const id = (e.currentTarget as HTMLElement).getAttribute('data-act-id')
       if (id) {
         await window.api.strategies.setActive(id)
-        showToast('Стратегия активирована (служба обновлена)', 'success')
+        const strat = await window.api.strategies.getById(id)
+        showToast(`Выбрана стратегия: ${strat?.name || id}`, 'success')
         await loadStrategies()
       }
     })
   })
 
+  // Bind edit
   container.querySelectorAll('button[data-edit-id]').forEach(btn => {
     btn.addEventListener('click', async (e) => {
       const id = (e.currentTarget as HTMLElement).getAttribute('data-edit-id')
-      const strats = await window.api.strategies.getAll()
-      const s = strats.find((x: any) => x.id === id)
-      if (s) showEditor(s)
+      if (id) {
+        const strat = await window.api.strategies.getById(id)
+        if (strat) showEditor(strat)
+      }
     })
   })
 
+  // Bind delete
   container.querySelectorAll('button[data-del-id]').forEach(btn => {
     btn.addEventListener('click', async (e) => {
       const id = (e.currentTarget as HTMLElement).getAttribute('data-del-id')
-      if (id) {
+      if (id && confirm('Удалить эту стратегию?')) {
         await window.api.strategies.delete(id)
         selectedStrategyIds.delete(id)
         showToast('Стратегия удалена', 'info')
@@ -373,88 +519,92 @@ async function loadStrategies(): Promise<void> {
     })
   })
 
-  updateSelectionUI(strategies.length)
+  updateSelectAllButtonText()
 }
 
-function updateSelectionUI(totalCount: number): void {
-  const badge = document.getElementById('selected-count-badge')
-  const btnLabel = document.getElementById('btn-benchmark-label')
-  const toggleBtn = document.getElementById('btn-toggle-select-all')
+function toggleSelectAll(): void {
+  const checkboxes = document.querySelectorAll('.strategy-checkbox') as NodeListOf<HTMLInputElement>
+  const allSelected = Array.from(checkboxes).every(chk => chk.checked)
 
-  const count = selectedStrategyIds.size
-
-  if (badge) {
-    if (count > 0) {
-      badge.style.display = 'inline-block'
-      badge.textContent = `Выбрано: ${count} из ${totalCount}`
-    } else {
-      badge.style.display = 'none'
+  checkboxes.forEach(chk => {
+    chk.checked = !allSelected
+    const id = chk.getAttribute('data-chk-id')
+    if (id) {
+      if (!allSelected) selectedStrategyIds.add(id)
+      else selectedStrategyIds.delete(id)
     }
-  }
+  })
 
-  if (btnLabel) {
-    if (count > 0 && count < totalCount) {
-      btnLabel.textContent = `Тестировать выбранные (${count})`
-    } else {
-      btnLabel.textContent = `Тестировать все (${totalCount})`
-    }
-  }
-
-  if (toggleBtn) {
-    toggleBtn.textContent = count === totalCount ? 'Снять выбор' : 'Выбрать все'
-  }
+  updateSelectAllButtonText()
 }
 
-async function toggleSelectAll(): Promise<void> {
-  const strategies = await window.api.strategies.getAll()
-  if (selectedStrategyIds.size === strategies.length) {
-    selectedStrategyIds.clear()
-  } else {
-    selectedStrategyIds = new Set(strategies.map((s: any) => s.id))
-  }
-  await loadStrategies()
+function updateSelectAllButtonText(): void {
+  const btn = document.getElementById('btn-toggle-select-all')
+  const checkboxes = document.querySelectorAll('.strategy-checkbox') as NodeListOf<HTMLInputElement>
+  if (!btn || checkboxes.length === 0) return
+
+  const allSelected = Array.from(checkboxes).every(chk => chk.checked)
+  btn.textContent = allSelected ? 'Снять выделение' : 'Выбрать все'
 }
 
 async function startBenchmark(specificIds?: string[]): Promise<void> {
-  if (isBenchmarking) return
-  isBenchmarking = true
-
-  const btn = document.getElementById('btn-start-benchmark') as HTMLButtonElement
-  const progressBox = document.getElementById('benchmark-progress-box')!
-  const resultsBox = document.getElementById('benchmark-results-box')!
-  const resultsTbody = document.getElementById('benchmark-results-tbody')!
-
-  if (btn) {
-    btn.disabled = true
-    btn.innerHTML = '<div class="spinner" style="width:16px;height:16px;"></div> Тестирование...'
+  if (testerState.isTesting) {
+    showToast('Тестирование уже выполняется', 'warning')
+    return
   }
 
-  progressBox.style.display = 'block'
-  resultsBox.style.display = 'block'
-  resultsTbody.innerHTML = ''
+  const allStrategies = await window.api.strategies.getAll()
+  let targetIds = specificIds || Array.from(selectedStrategyIds)
 
-  const targetIds = specificIds || (selectedStrategyIds.size > 0 ? Array.from(selectedStrategyIds) : undefined)
+  if (targetIds.length === 0) {
+    targetIds = allStrategies.map((s: any) => s.id)
+  }
+
+  testerState.isTesting = true
+  testerState.current = 0
+  testerState.total = targetIds.length
+  testerState.reports.clear()
+
+  const resultsCard = document.getElementById('benchmark-results-card')
+  const tbody = document.getElementById('benchmark-results-tbody')
+  const progressBar = document.getElementById('benchmark-progress-bar')
+  const statusText = document.getElementById('benchmark-status-text')
+  const countText = document.getElementById('benchmark-count-text')
+  const btn = document.getElementById('btn-start-benchmark') as HTMLButtonElement
+  const spinner = document.getElementById('btn-benchmark-spinner')
+  const label = document.getElementById('btn-benchmark-label')
+
+  if (resultsCard) resultsCard.style.display = 'block'
+  if (tbody) tbody.innerHTML = ''
+  if (progressBar) progressBar.style.width = '0%'
+  if (statusText) statusText.textContent = `Запуск тестирования ${targetIds.length} стратегий...`
+  if (countText) countText.textContent = `0 / ${targetIds.length}`
+  if (btn) btn.disabled = true
+  if (spinner) spinner.style.display = 'inline-block'
+  if (label) label.textContent = 'Тестирование...'
 
   try {
-    showToast(targetIds ? `Тестирование ${targetIds.length} стратегий...` : 'Запуск полного тестирования всех стратегий...', 'info')
     await window.api.strategyTester.testAll(targetIds)
   } catch (err: any) {
     showToast(`Ошибка автоподбора: ${err.message}`, 'error')
-    isBenchmarking = false
+    testerState.isTesting = false
+    const stopBtn = document.getElementById('btn-stop-benchmark')
+    if (stopBtn) stopBtn.style.display = 'none'
     if (btn) {
       btn.disabled = false
-      btn.innerHTML = '<span id="btn-benchmark-label">Начать автоподбор</span>'
+      if (spinner) spinner.style.display = 'none'
+      if (label) label.textContent = 'Начать автоподбор'
     }
   }
 }
 
-function appendBenchmarkRow(report: any): void {
+function updateOrAppendBenchmarkRow(report: any): void {
   const tbody = document.getElementById('benchmark-results-tbody')
   if (!tbody) return
 
-  // Group test results by Flowseal category
+  // Group test results by category
   const groups: Record<string, any[]> = {}
-  for (const r of report.results) {
+  for (const r of report.results || []) {
     const g = r.group || 'Other'
     if (!groups[g]) groups[g] = []
     groups[g].push(r)
@@ -470,7 +620,7 @@ function appendBenchmarkRow(report: any): void {
     const isPartOk = successCount > 0
     const dotColor = isAllOk ? 'var(--accent-green)' : isPartOk ? '#f59e0b' : 'var(--accent-red)'
     const tooltip = items.map(i => `${i.success ? '✓' : '✕'} ${i.label}: ${i.latencyMs ? i.latencyMs + 'ms' : i.error || 'Fail'}`).join('\n')
-    
+
     return `<span class="chip ${isPartOk ? 'active' : ''}" title="${tooltip}" style="cursor:help; display:inline-flex; align-items:center;">
       ${Icons.pulseDot(dotColor)} <strong>${groupName}:</strong>&nbsp;${successCount}/${totalCount}
     </span>`
@@ -485,9 +635,7 @@ function appendBenchmarkRow(report: any): void {
     statusBadge = '<span class="badge badge-danger">Не отвечает</span>'
   }
 
-  const row = document.createElement('tr')
-  row.id = `bench-row-${report.strategyId}`
-  row.innerHTML = `
+  const rowHtml = `
     <td>
       <div style="display:flex; align-items:center;">
         ${report.working && !report.internetBroken ? Icons.statusDot('active') : Icons.statusDot('error')}
@@ -502,38 +650,52 @@ function appendBenchmarkRow(report: any): void {
     </td>
   `
 
+  const existingRow = document.getElementById(`bench-row-${report.strategyId}`)
+  if (existingRow) {
+    existingRow.innerHTML = rowHtml
+    bindApplyButton(existingRow, report)
+  } else {
+    const newRow = document.createElement('tr')
+    newRow.id = `bench-row-${report.strategyId}`
+    newRow.innerHTML = rowHtml
+    bindApplyButton(newRow, report)
+    tbody.appendChild(newRow)
+  }
+}
+
+function bindApplyButton(row: HTMLElement, report: any): void {
   row.querySelector('button[data-apply-bench-id]')?.addEventListener('click', async () => {
     await window.api.strategies.setActive(report.strategyId)
     showToast(`Применена стратегия: ${report.strategyName}`, 'success')
     await loadStrategies()
   })
-
-  tbody.appendChild(row)
 }
 
 function finishBenchmark(reports: any[]): void {
-  isBenchmarking = false
+  testerState.isTesting = false
   const btn = document.getElementById('btn-start-benchmark') as HTMLButtonElement
+  const stopBtn = document.getElementById('btn-stop-benchmark')
+  const spinner = document.getElementById('btn-benchmark-spinner')
+  const label = document.getElementById('btn-benchmark-label')
   const statusText = document.getElementById('benchmark-status-text')
   const progressBar = document.getElementById('benchmark-progress-bar')
 
-  if (btn) {
-    btn.disabled = false
-    btn.innerHTML = '<span>Перепроверить</span>'
-  }
-
+  if (stopBtn) stopBtn.style.display = 'none'
+  if (btn) btn.disabled = false
+  if (spinner) spinner.style.display = 'none'
+  if (label) label.textContent = 'Перепроверить'
   if (progressBar) progressBar.style.width = '100%'
 
-  const workingCount = reports.filter(r => r.working && !r.internetBroken).length
+  const workingCount = (reports || []).filter(r => r.working && !r.internetBroken).length
   if (statusText) {
-    statusText.innerHTML = `Тестирование завершено. Найдено рабочих стратегий: <strong>${workingCount}</strong> из <strong>${reports.length}</strong>`
+    statusText.innerHTML = `Тестирование завершено. Найдено рабочих стратегий: <strong>${workingCount}</strong> из <strong>${(reports || []).length}</strong>`
   }
 
   if (workingCount > 0) {
     const best = reports[0]
     showToast(`Рекомендуется: ${best.strategyName}`, 'success', 6000)
   } else {
-    showToast('Не удалось подобрать стратегию. Попробуйте выбрать другую стратегию из каталога.', 'warning')
+    showToast('Не удалось подобрать рабочую стратегию для вашей сети.', 'warning')
   }
 }
 
@@ -628,14 +790,24 @@ async function saveStrategy(): Promise<void> {
 
   const existingId = val('edit-strategy-id')
   if (existingId) {
-    await window.api.strategies.update(existingId, strategy)
+    await window.api.strategies.save(strategy)
     showToast('Стратегия обновлена', 'success')
   } else {
-    await window.api.strategies.add(strategy)
+    await window.api.strategies.save(strategy)
     showToast('Стратегия создана', 'success')
   }
 
   hideEditor()
+}
+
+function escapeHtml(str: string): string {
+  if (!str) return ''
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;')
 }
 
 async function previewCommand(): Promise<void> {
@@ -643,7 +815,9 @@ async function previewCommand(): Promise<void> {
   const luaDesyncInputs = document.querySelectorAll('.lua-desync-input') as NodeListOf<HTMLInputElement>
   const luaDesync = Array.from(luaDesyncInputs).map(input => input.value.trim()).filter(Boolean)
 
-  const strategy = {
+  const tempStrat = {
+    id: val('edit-strategy-id') || 'temp',
+    name: val('edit-name') || 'Новая стратегия',
     wfTcpOut: val('edit-wf-tcp-out'),
     wfUdpOut: val('edit-wf-udp-out'),
     wfTcpIn: val('edit-wf-tcp-in'),
@@ -651,18 +825,27 @@ async function previewCommand(): Promise<void> {
     filterTcp: val('edit-filter-tcp'),
     filterUdp: val('edit-filter-udp'),
     filterL7: val('edit-filter-l7'),
-    hostlistDomains: val('edit-hostlist'),
+    hostlistDomains: val('edit-hostlist-domains'),
     hostlistExcludeDomains: val('edit-hostlist-exclude'),
     luaDesync,
     outRange: val('edit-out-range'),
     inRange: val('edit-in-range'),
     payload: val('edit-payload'),
     customArgs: val('edit-custom-args'),
+    enabled: true
   }
 
-  const result = await window.api.winws.buildCommand(strategy)
   const preview = document.getElementById('cmd-preview')
   if (preview) {
-    preview.textContent = result.success ? result.command : `Ошибка: ${result.error}`
+    try {
+      const cli = await window.api.winws.buildCommand(tempStrat)
+      preview.textContent = `winws2.exe ${cli}`
+    } catch {
+      preview.textContent = `winws2.exe --wf-tcp-out=${val('edit-wf-tcp-out')} --filter-tcp=${val('edit-filter-tcp')}`
+    }
   }
+}
+
+function generateId(): string {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
 }

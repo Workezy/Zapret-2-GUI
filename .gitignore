@@ -36,3 +36,5 @@ yarn-error.log*
 # Temp & caches
 .eslintcache
 .vite/
+.gemini/
+.agents/
