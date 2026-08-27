@@ -36,6 +36,9 @@
          ↓ (выполнение правил десинхронизации)
 [ Сетевой шлюз ] ──> [ Удаленный сервер ]
 ```
+---
+<img width="1274" height="796" alt="image" src="https://github.com/user-attachments/assets/5e25e4e1-29ef-4175-b0e9-e15f6d2c5cbe" />
+
 
 ---
 
@@ -69,7 +72,7 @@ npm run package
 ## 🤝 Благодарности
 
 * **[bol-van](https://github.com/bol-van/zapret2)** — автор ядра `zapret2` и скриптов `zapret-antidpi.lua`.
-* **[Flowseal](https://github.com/Flowseal/zapret-discord-youtube)** — автор профилей параметров десинхронизации.
+* **[Flowseal](https://github.com/Flowseal/zapret-discord-youtube)** — за стратегии и TGproxy.
 
 ---
 
